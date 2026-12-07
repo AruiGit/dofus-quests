@@ -13,6 +13,9 @@ It is hosted on GitHub Pages and has no backend. Progress is stored in your brow
   - When several quests require the same dungeon, you pick which one the chain leads to.
 - **Quest info:** name, level and start location (NPC, area, `[x,y]` map coordinates).
 - **Achievements:** the dungeon's own achievements and the achievements the chain progresses.
+- **Full achievement list** with the in-game categories and sub-categories, plus progress and
+  points for each category. Ticking an achievement marks all of its quests done, together with
+  their prerequisite chains and any required sub-achievements.
 - **Search** for quests and achievements. Each quest page shows the chain to it, the quests it
   unlocks and the achievements that need it.
 - **Progress tracking:**
@@ -56,8 +59,8 @@ with backoff on 429 and 5xx errors.
 | --- | --- |
 | `quests.json` | Quests: name, level, category, prerequisites (`req`), raw start condition (`crit`), required dungeons (`dng`), start NPC and map |
 | `dungeons.json` | Dungeons: level, bosses, achievements, quests that require them |
-| `achievements.json` | Achievements linked to quests or dungeons, including meta-achievements |
-| `npcs.json`, `subareas.json`, `categories.json` | Name lookups |
+| `achievements.json` | All achievements with their quest / sub-achievement requirements and linked dungeons |
+| `npcs.json`, `subareas.json`, `categories.json` | Name lookups; `categories.json` also holds the in-game achievement category tree |
 | `meta.json` | Game version and fetch date |
 
 ### How the data is built

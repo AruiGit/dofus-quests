@@ -259,32 +259,148 @@ export function QuestsPage() {
   );
 }
 
+/** Achievements of a category including all of its sub-categories. */
+function achsInCat(data, c) {
+  return [...(data.achByCat.get(c) ?? []), ...(data.catChildren.get(c) ?? []).flatMap((ch) => achsInCat(data, ch))];
+}
+
 export function AchievementsPage() {
   const data = useData();
+  const t = useT();
+  const route = useRoute();
+  const progress = useProgress();
   const [q, setQ] = useState('');
+  const [hideDone, setHideDone] = useState(false);
+  const cats = data.categories.achievement;
+
   const results = useMemo(
-    () => search(data.achievements, q, (x) => [x.n.en, x.n.fr, x.d.en ?? '', x.d.fr ?? ''], 60),
+    () => search(data.achievements, q, (x) => [x.n.en, x.n.fr, x.d.en ?? '', x.d.fr ?? ''], 100),
     [data, q],
   );
+  const doneSet = useMemo(
+    () => new Set(data.achievements.filter((a) => achievementState(data, a.id, progress).done).map((a) => a.id)),
+    [data, progress],
+  );
+  const stats = (ids) => {
+    let done = 0;
+    let pts = 0;
+    let totalPts = 0;
+    for (const id of ids) {
+      const p = data.achievement.get(id).pts ?? 0;
+      totalPts += p;
+      if (doneSet.has(id)) {
+        done++;
+        pts += p;
+      }
+    }
+    return { done, total: ids.length, pts, totalPts };
+  };
+
+  // Selected category; a parent without its own achievements opens its first sub-category, like in game.
+  let sel = Number(route.params.get('cat'));
+  if (!cats[sel]) sel = data.catTops[0];
+  if (!data.achByCat.get(sel)?.length && data.catChildren.get(sel)?.length) sel = data.catChildren.get(sel)[0];
+  const top = cats[sel].parent || sel;
+  const go = (c) => navigate(`/achievements?cat=${c}`);
+
+  const overall = stats(data.achievements.map((a) => a.id));
+  const own = data.achByCat.get(sel) ?? [];
+  const selStats = stats(own);
+  const shown = hideDone ? own.filter((id) => !doneSet.has(id)) : own;
+  const subs = data.catChildren.get(top) ?? [];
+
   return (
     <div className="page">
       <h1>Achievements</h1>
-      <p className="muted">Achievements linked to quests or dungeons.</p>
+      <ProgressBar have={overall.done} total={overall.total} label={`All achievements · ${overall.pts} / ${overall.totalPts} pts`} />
       <input
         type="search"
         className="big-input"
-        placeholder="Search achievements…"
+        placeholder="Search all achievements…"
         value={q}
-        autoFocus
         onChange={(e) => setQ(e.target.value)}
       />
-      {q.trim() && <p className="muted">{results.length === 60 ? 'First 60 results' : `${results.length} results`}</p>}
-      <div className="ach-list">
-        {results.map((x) => (
-          <AchievementRow key={x.id} id={x.id} />
-        ))}
-      </div>
-      {!q.trim() && <p className="muted">Start typing to search.</p>}
+
+      {q.trim() ? (
+        <>
+          <p className="muted">{results.length === 100 ? 'First 100 results' : `${results.length} results`}</p>
+          <div className="ach-list">
+            {results.map((x) => (
+              <AchievementRow key={x.id} id={x.id} />
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="ach-browser">
+          <div className="cat-mobile">
+            <select value={top} onChange={(e) => go(e.target.value)} aria-label="Category">
+              {data.catTops.map((c) => (
+                <option key={c} value={c}>
+                  {t(cats[c])} ({stats(achsInCat(data, c)).done}/{achsInCat(data, c).length})
+                </option>
+              ))}
+            </select>
+            {subs.length > 0 && (
+              <select value={sel} onChange={(e) => go(e.target.value)} aria-label="Sub-category">
+                {data.achByCat.get(top)?.length > 0 && <option value={top}>{t(cats[top])} (general)</option>}
+                {subs.map((c) => (
+                  <option key={c} value={c}>
+                    {t(cats[c])} ({stats(achsInCat(data, c)).done}/{achsInCat(data, c).length})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <aside className="cat-tree">
+            {data.catTops.map((c) => {
+              const s = stats(achsInCat(data, c));
+              const open = c === top;
+              return (
+                <div key={c} className="cat-group">
+                  <button className={`cat ${c === sel ? 'on' : ''} ${open ? 'open' : ''}`} onClick={() => go(c)}>
+                    <span>{t(cats[c])}</span>
+                    <span className="cat-count">
+                      {s.done}/{s.total}
+                    </span>
+                  </button>
+                  {open &&
+                    (data.catChildren.get(c) ?? []).map((ch) => {
+                      const cs = stats(achsInCat(data, ch));
+                      return (
+                        <button key={ch} className={`cat sub ${ch === sel ? 'on' : ''}`} onClick={() => go(ch)}>
+                          <span>{t(cats[ch])}</span>
+                          <span className={`cat-count ${cs.done === cs.total && cs.total ? 'full' : ''}`}>
+                            {cs.done}/{cs.total}
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              );
+            })}
+          </aside>
+
+          <section className="cat-content">
+            <div className="kicker">{sel !== top ? `${t(cats[top])} ›` : 'Category'}</div>
+            <h2 className="cat-title">{t(cats[sel])}</h2>
+            <ProgressBar
+              have={selStats.done}
+              total={selStats.total}
+              label={`${selStats.pts} / ${selStats.totalPts} pts`}
+            />
+            <label className="inline">
+              <input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> Hide done
+            </label>
+            <div className="ach-list">
+              {shown.map((id) => (
+                <AchievementRow key={id} id={id} />
+              ))}
+            </div>
+            {own.length === 0 && <p className="muted">No achievements in this category.</p>}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

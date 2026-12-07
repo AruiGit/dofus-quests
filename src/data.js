@@ -33,8 +33,42 @@ function buildIndex(raw) {
       achByQuest.get(q).push(a.id);
     }
 
+  // In-game achievement category tree
+  const cats = raw.categories.achievement;
+  const byOrder = (a, b) => (cats[a].order ?? 0) - (cats[b].order ?? 0) || a - b;
+  const catChildren = new Map();
+  for (const [id, c] of Object.entries(cats))
+    if (c.parent) {
+      if (!catChildren.has(c.parent)) catChildren.set(c.parent, []);
+      catChildren.get(c.parent).push(Number(id));
+    }
+  for (const list of catChildren.values()) list.sort(byOrder);
+  const achByCat = new Map();
+  for (const a of raw.achievements) {
+    if (!achByCat.has(a.cat)) achByCat.set(a.cat, []);
+    achByCat.get(a.cat).push(a.id);
+  }
+  for (const list of achByCat.values())
+    list.sort((x, y) => achievement.get(x).ord - achievement.get(y).ord || x - y);
+  const catTops = Object.entries(cats)
+    .filter(([, c]) => !c.parent)
+    .map(([id]) => Number(id))
+    .sort(byOrder);
+
   const dungeons = [...raw.dungeons].sort((a, b) => a.lvl - b.lvl || a.id - b.id);
-  return { ...raw, dungeons, quest, dungeon, achievement, unlocks, achByQuest, ancestorCache: new Map() };
+  return {
+    ...raw,
+    dungeons,
+    quest,
+    dungeon,
+    achievement,
+    unlocks,
+    achByQuest,
+    catChildren,
+    achByCat,
+    catTops,
+    ancestorCache: new Map(),
+  };
 }
 
 export const DataContext = createContext(null);

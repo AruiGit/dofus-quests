@@ -81,6 +81,16 @@ export const actions = {
     const c = state.chars.find((x) => x.id === state.active);
     actions.setQuests([id], !c.quests[id]);
   },
+  /** Marks/unmarks achievements (manual flag) and quests in one update. */
+  setAchsAndQuests(achIds, questIds, value) {
+    updateActive((c) => {
+      const achs = { ...c.achs };
+      const quests = { ...c.quests };
+      for (const id of achIds) value ? (achs[id] = 1) : delete achs[id];
+      for (const id of questIds) value ? (quests[id] = 1) : delete quests[id];
+      return { ...c, achs, quests };
+    });
+  },
   toggleAch(id) {
     updateActive((c) => {
       const achs = { ...c.achs };

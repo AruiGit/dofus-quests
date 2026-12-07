@@ -137,44 +137,37 @@ async function main() {
     quests: questsByDungeon.get(d.id) ?? [],
   }));
 
-  // --- Achievements: keep those linked to quests or dungeons (plus meta-achievements built on them)
+  // --- Achievements (all of them, with the in-game category tree)
   const rawAchs = await fetchAll(
     'achievements',
-    select('id', 'categoryId', 'iconId', 'points', 'level', 'name', 'description', 'need'),
+    select('id', 'categoryId', 'iconId', 'points', 'level', 'order', 'name', 'description', 'need'),
     'achievements',
   );
-  const achCats = await fetchAll('achievement-categories', select('id', 'parentId', 'name'), 'achievement categories');
+  const achCats = await fetchAll(
+    'achievement-categories',
+    select('id', 'parentId', 'name', 'order', 'visibilityCriterion'),
+    'achievement categories',
+  );
 
   const dungeonAch = new Map();
   for (const d of dungeons) for (const a of d.ach) {
     if (!dungeonAch.has(a)) dungeonAch.set(a, []);
     dungeonAch.get(a).push(d.id);
   }
-  const keep = new Set(
-    rawAchs.filter((a) => (a.need?.quests ?? []).some((id) => questIds.has(id)) || dungeonAch.has(a.id)).map((a) => a.id),
-  );
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const a of rawAchs)
-      if (!keep.has(a.id) && (a.need?.achievements ?? []).some((id) => keep.has(id))) {
-        keep.add(a.id);
-        changed = true;
-      }
-  }
-  const achievements = rawAchs
-    .filter((a) => keep.has(a.id))
-    .map((a) => ({
-      id: a.id,
-      n: tr(a.name),
-      d: tr(a.description),
-      pts: a.points,
-      lvl: a.level,
-      cat: a.categoryId,
-      icon: a.iconId,
-      quests: (a.need?.quests ?? []).filter((id) => questIds.has(id)),
-      achs: (a.need?.achievements ?? []).filter((id) => keep.has(id)),
-      dng: dungeonAch.get(a.id),
-    }));
+  const achIds = new Set(rawAchs.map((a) => a.id));
+  const achievements = rawAchs.map((a) => ({
+    id: a.id,
+    n: tr(a.name),
+    d: tr(a.description),
+    pts: a.points,
+    lvl: a.level,
+    cat: a.categoryId,
+    ord: a.order ?? 0,
+    icon: a.iconId,
+    quests: (a.need?.quests ?? []).filter((id) => questIds.has(id)),
+    achs: (a.need?.achievements ?? []).filter((id) => id !== a.id && achIds.has(id)),
+    dng: dungeonAch.get(a.id),
+  }));
 
   // --- Quest start positions: NPC names, map coordinates, sub-area names
   const npcs = await fetchByIds('npcs', quests.map((q) => q.start?.npc), select('id', 'name'), 'npcs');
@@ -203,7 +196,12 @@ async function main() {
     'subareas.json': lookup(subareas),
     'categories.json': {
       quest: Object.fromEntries(questCats.map((c) => [c.id, tr(c.name)])),
-      achievement: Object.fromEntries(achCats.map((c) => [c.id, { ...tr(c.name), parent: c.parentId }])),
+      achievement: Object.fromEntries(
+        achCats.map((c) => [
+          c.id,
+          { ...tr(c.name), parent: c.parentId, order: c.order ?? 0, ...(c.visibilityCriterion ? { hidden: true } : {}) },
+        ]),
+      ),
     },
     'meta.json': {
       source: API,
