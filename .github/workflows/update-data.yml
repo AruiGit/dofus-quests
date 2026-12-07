@@ -1,0 +1,40 @@
+name: Update data
+
+on:
+  schedule:
+    - cron: '17 4 * * 1' # every Monday, 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch data from DofusDB
+        run: node scripts/fetch-data.mjs
+      - name: Commit if quest data changed
+        run: |
+          # meta.json always changes (timestamp); only commit when real data changed.
+          if git diff --quiet -- public/data ':(exclude)public/data/meta.json'; then
+            echo "No data changes."
+            git checkout -- public/data
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data
+          git commit -m "chore(data): weekly DofusDB refresh"
+          git push

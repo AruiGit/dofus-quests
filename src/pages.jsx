@@ -1,0 +1,396 @@
+import { useMemo, useRef, useState } from 'react';
+import { useData, chainOf, search, achievementState } from './data.js';
+import { actions, navigate, useProgress, useProgressState, useRoute } from './store.js';
+import { Link, ProgressBar, SearchBox, goDungeon, useStartText, useT } from './components/common.jsx';
+import { ChainView, QuestCard } from './components/Chain.jsx';
+import { AchievementList, AchievementRow, achievementsForChain } from './components/Achievements.jsx';
+
+function useDungeonSearchProps() {
+  const data = useData();
+  const t = useT();
+  return {
+    items: data.dungeons,
+    getTexts: (d) => [d.n.en, d.n.fr, ...d.bosses.flatMap((b) => [b.n.en, b.n.fr])],
+    render: (d) => (
+      <span className="sugg">
+        <span>{t(d.n)}</span>
+        <span className="muted">
+          {d.bosses.map((b) => t(b.n)).join(', ')} · Lvl {d.lvl}
+        </span>
+      </span>
+    ),
+    onSelect: goDungeon,
+  };
+}
+
+/** Targets (quests requiring the dungeon) sorted by chain length, shortest first. */
+function dungeonTargets(data, d) {
+  return d.quests
+    .filter((id) => data.quest.has(id))
+    .map((id) => {
+      const q = data.quest.get(id);
+      return { id, size: chainOf(data, [id]).size, side: q.ev || q.rep ? 1 : 0 };
+    })
+    .sort((a, b) => a.side - b.side || a.size - b.size || a.id - b.id);
+}
+
+export function Home() {
+  const data = useData();
+  const t = useT();
+  const progress = useProgress();
+  const searchProps = useDungeonSearchProps();
+  const [onlyQuests, setOnlyQuests] = useState(true);
+  const list = data.dungeons.filter((d) => !onlyQuests || d.quests.length);
+
+  return (
+    <div className="page">
+      <section className="hero">
+        <h1>Find a dungeon</h1>
+        <p className="muted">See the full quest chain that leads to it, the achievements it unlocks, and track your progress.</p>
+        <SearchBox {...searchProps} placeholder="Dungeon or boss name…" autoFocus />
+      </section>
+
+      <div className="toolbar">
+        <h2>All dungeons</h2>
+        <label className="inline">
+          <input type="checkbox" checked={onlyQuests} onChange={(e) => setOnlyQuests(e.target.checked)} /> Only with a quest chain
+        </label>
+      </div>
+      <div className="dungeon-grid">
+        {list.map((d) => {
+          const target = dungeonTargets(data, d)[0];
+          const chain = target ? chainOf(data, [target.id]) : null;
+          const have = chain ? [...chain].filter((id) => progress.quests[id]).length : 0;
+          return (
+            <Link key={d.id} to={`/dungeon/${d.id}`} className="dungeon-card">
+              <div className="dungeon-card-head">
+                <strong>{t(d.n)}</strong>
+                <span className="lvl">Lvl {d.lvl}</span>
+              </div>
+              <div className="muted">{d.bosses.map((b) => t(b.n)).join(', ') || '—'}</div>
+              {chain ? <ProgressBar have={have} total={chain.size} small /> : <div className="muted small">No quest chain</div>}
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function DungeonPage({ id }) {
+  const data = useData();
+  const t = useT();
+  const route = useRoute();
+  const d = data.dungeon.get(id);
+  const targets = useMemo(() => (d ? dungeonTargets(data, d) : []), [data, d]);
+  const wanted = Number(route.params.get('target'));
+  const target = targets.find((x) => x.id === wanted)?.id ?? targets[0]?.id;
+  const targetArr = useMemo(() => (target != null ? [target] : []), [target]);
+  const chain = useMemo(() => chainOf(data, targetArr), [data, targetArr]);
+  if (!d) return <NotFound what="Dungeon" />;
+
+  const chainAchs = achievementsForChain(data, chain).filter((a) => !d.ach.includes(a));
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="kicker">Dungeon · Lvl {d.lvl}</div>
+        <h1>{t(d.n)}</h1>
+        <div className="facts">
+          {d.sub != null && data.subareas[d.sub] && <span>📍 {t(data.subareas[d.sub])}</span>}
+          <span>Min. level {d.minLvl}</span>
+          {d.bosses.map((b) => (
+            <span key={b.id}>
+              👑 {t(b.n)}
+              {b.lvl ? ` (lvl ${b.lvl})` : ''}
+            </span>
+          ))}
+        </div>
+      </header>
+
+      {targets.length === 0 ? (
+        <p className="notice">No quest requires defeating this dungeon.</p>
+      ) : (
+        <>
+          {targets.length > 1 && (
+            <div className="targets">
+              <div className="muted">
+                {targets.length} quests require this dungeon. Showing the chain to:
+              </div>
+              <div className="chips">
+                {targets.map((x) => (
+                  <button
+                    key={x.id}
+                    className={`chip ${x.id === target ? 'on' : ''}`}
+                    onClick={() => navigate(`/dungeon/${id}?target=${x.id}`)}
+                  >
+                    {t(data.quest.get(x.id).n)} <span className="muted">({x.size})</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <h2>Quest chain</h2>
+          <ChainView targets={targetArr} highlightDungeon={id} />
+        </>
+      )}
+
+      <AchievementList ids={d.ach} title="Dungeon achievements" />
+      <AchievementList ids={chainAchs} title="Achievements progressed by this chain" />
+    </div>
+  );
+}
+
+export function QuestPage({ id }) {
+  const data = useData();
+  const t = useT();
+  const startText = useStartText();
+  const q = data.quest.get(id);
+  const targets = useMemo(() => [id], [id]);
+  if (!q) return <NotFound what="Quest" />;
+  const unlocks = data.unlocks.get(id) ?? [];
+  const achs = data.achByQuest.get(id) ?? [];
+  const cat = data.categories.quest[q.cat];
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="kicker">
+          Quest · Lvl {q.lvl}
+          {cat ? ` · ${t(cat)}` : ''}
+        </div>
+        <h1>{t(q.n)}</h1>
+        <div className="facts">
+          <span>📍 {startText(q) ?? 'Start location unknown'}</span>
+          {q.dng?.map((dId) => (
+            <Link key={dId} to={`/dungeon/${dId}`} className="chip">
+              ⚔️ {t(data.dungeon.get(dId)?.n) || `Dungeon ${dId}`}
+            </Link>
+          ))}
+        </div>
+        {q.crit && (
+          <details className="crit">
+            <summary>Raw start condition</summary>
+            <code>{q.crit}</code>
+            <p className="muted small">
+              Qf = quest finished, Qa = quest active, Qc = quest can be started, PL = character level, “|” = or, “!” = not.
+            </p>
+          </details>
+        )}
+      </header>
+
+      <h2>Chain to this quest</h2>
+      <ChainView targets={targets} />
+
+      {unlocks.length > 0 && (
+        <section>
+          <h2>Unlocks</h2>
+          {unlocks.map((u) => (
+            <QuestCard key={u} id={u} showReq={false} />
+          ))}
+        </section>
+      )}
+      <AchievementList ids={achs} title="Achievements requiring this quest" />
+    </div>
+  );
+}
+
+export function AchievementPage({ id }) {
+  const data = useData();
+  const t = useT();
+  const a = data.achievement.get(id);
+  const targets = useMemo(() => a?.quests ?? [], [a]);
+  if (!a) return <NotFound what="Achievement" />;
+  const cat = data.categories.achievement[a.cat];
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="kicker">
+          Achievement · {a.pts} pts{cat ? ` · ${t(cat)}` : ''}
+        </div>
+        <h1>{t(a.n)}</h1>
+        <p className="muted">{t(a.d)}</p>
+        <div className="facts">
+          {a.dng?.map((dId) => (
+            <Link key={dId} to={`/dungeon/${dId}`} className="chip">
+              ⚔️ {t(data.dungeon.get(dId)?.n)}
+            </Link>
+          ))}
+        </div>
+        <AchievementRow id={id} />
+      </header>
+
+      {a.achs.length > 0 && <AchievementList ids={a.achs} title="Required achievements" />}
+      {a.quests.length > 0 && (
+        <>
+          <h2>Quests for this achievement</h2>
+          <ChainView targets={targets} />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function QuestsPage() {
+  const data = useData();
+  const route = useRoute();
+  const [q, setQ] = useState(route.params.get('q') ?? '');
+  const results = useMemo(
+    () => search(data.quests, q, (x) => [x.n.en, x.n.fr, String(x.id)], 60),
+    [data, q],
+  );
+  return (
+    <div className="page">
+      <h1>Quests</h1>
+      <input
+        type="search"
+        className="big-input"
+        placeholder="Search quests by name…"
+        value={q}
+        autoFocus
+        onChange={(e) => setQ(e.target.value)}
+      />
+      {q.trim() && <p className="muted">{results.length === 60 ? 'First 60 results' : `${results.length} results`}</p>}
+      {results.map((x) => (
+        <QuestCard key={x.id} id={x.id} showReq={false} />
+      ))}
+    </div>
+  );
+}
+
+export function AchievementsPage() {
+  const data = useData();
+  const [q, setQ] = useState('');
+  const results = useMemo(
+    () => search(data.achievements, q, (x) => [x.n.en, x.n.fr, x.d.en ?? '', x.d.fr ?? ''], 60),
+    [data, q],
+  );
+  return (
+    <div className="page">
+      <h1>Achievements</h1>
+      <p className="muted">Achievements linked to quests or dungeons.</p>
+      <input
+        type="search"
+        className="big-input"
+        placeholder="Search achievements…"
+        value={q}
+        autoFocus
+        onChange={(e) => setQ(e.target.value)}
+      />
+      {q.trim() && <p className="muted">{results.length === 60 ? 'First 60 results' : `${results.length} results`}</p>}
+      <div className="ach-list">
+        {results.map((x) => (
+          <AchievementRow key={x.id} id={x.id} />
+        ))}
+      </div>
+      {!q.trim() && <p className="muted">Start typing to search.</p>}
+    </div>
+  );
+}
+
+export function CharactersPage() {
+  const data = useData();
+  const state = useProgressState();
+  const fileRef = useRef(null);
+  const [msg, setMsg] = useState(null);
+
+  const doExport = () => {
+    const blob = new Blob([actions.exportJson()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `dofus-quests-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const doImport = async (file) => {
+    try {
+      const text = await file.text();
+      const replace = confirm(
+        'Replace ALL current characters with the imported ones?\n\nOK = replace everything\nCancel = add imported characters next to the existing ones',
+      );
+      const n = actions.importJson(text, replace ? 'replace' : 'merge');
+      setMsg({ ok: true, text: `Imported ${n} character(s).` });
+    } catch (e) {
+      setMsg({ ok: false, text: `Import failed: ${e.message}` });
+    }
+  };
+
+  return (
+    <div className="page">
+      <h1>Characters & progress</h1>
+      <p className="muted">Progress is saved in this browser only. Use export/import to back it up or move it to another device.</p>
+      <div className="char-list">
+        {state.chars.map((c) => {
+          const questsDone = Object.keys(c.quests).filter((k) => data.quest.has(Number(k))).length;
+          const achDone = data.achievements.filter((a) => achievementState(data, a.id, c).done).length;
+          return (
+            <div key={c.id} className={`char ${c.id === state.active ? 'active' : ''}`}>
+              <input
+                className="char-name"
+                value={c.name}
+                aria-label="Character name"
+                onChange={(e) => actions.renameChar(c.id, e.target.value)}
+              />
+              <div className="muted small">
+                {questsDone} quests · {achDone} achievements
+              </div>
+              <div className="char-actions">
+                {c.id === state.active ? (
+                  <span className="badge next">Active</span>
+                ) : (
+                  <button onClick={() => actions.switchChar(c.id)}>Switch to</button>
+                )}
+                <button
+                  className="danger"
+                  onClick={() => confirm(`Delete "${c.name}" and all of its progress?`) && actions.removeChar(c.id)}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <form
+        className="add-char"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const name = new FormData(e.target).get('name').trim();
+          if (name) actions.addChar(name);
+          e.target.reset();
+        }}
+      >
+        <input name="name" placeholder="New character name" />
+        <button type="submit">Add character</button>
+      </form>
+
+      <h2>Backup</h2>
+      <div className="row">
+        <button onClick={doExport}>⬇ Export progress (JSON)</button>
+        <button onClick={() => fileRef.current.click()}>⬆ Import progress</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            if (e.target.files[0]) doImport(e.target.files[0]);
+            e.target.value = '';
+          }}
+        />
+      </div>
+      {msg && <p className={msg.ok ? 'ok' : 'error'}>{msg.text}</p>}
+    </div>
+  );
+}
+
+export function NotFound({ what = 'Page' }) {
+  return (
+    <div className="page">
+      <h1>{what} not found</h1>
+      <Link to="/">← Back to dungeons</Link>
+    </div>
+  );
+}
