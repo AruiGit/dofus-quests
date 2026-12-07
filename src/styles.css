@@ -860,3 +860,11 @@ a.chip:hover {
   border-color: rgba(76, 195, 138, 0.5);
   color: var(--green);
 }
+.chip.chip-opt:not(.on) {
+  opacity: 0.75;
+  border-style: dashed;
+}
+.badge.opt {
+  margin-left: 0.4em;
+  vertical-align: middle;
+}

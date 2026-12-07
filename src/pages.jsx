@@ -23,15 +23,39 @@ function useDungeonSearchProps() {
   };
 }
 
-/** Targets (quests requiring the dungeon) sorted by chain length, shortest first. */
+/**
+ * Quest lines of a dungeon (one per quest requiring it), required ones first, shortest first.
+ * Event and repeatable lines (e.g. the Tiwotokar/Tiwagrum/Tiwaapi Simulation events) are optional:
+ * they are listed but don't count towards completing the dungeon.
+ */
 function dungeonTargets(data, d) {
   return d.quests
     .filter((id) => data.quest.has(id))
     .map((id) => {
       const q = data.quest.get(id);
-      return { id, size: chainOf(data, [id]).size, side: q.ev || q.rep ? 1 : 0 };
+      return { id, size: chainOf(data, [id]).size, opt: !!(q.ev || q.rep) };
     })
-    .sort((a, b) => a.side - b.side || a.size - b.size || a.id - b.id);
+    .sort((a, b) => a.opt - b.opt || a.size - b.size || a.id - b.id);
+}
+
+/** Completion of a dungeon's quest lines for the given progress. */
+function dungeonStatus(data, d, progress) {
+  const lines = dungeonTargets(data, d).map((x) => ({
+    ...x,
+    done: [...chainOf(data, [x.id])].every((q) => progress.quests[q]),
+  }));
+  // If a dungeon only has optional lines, those count (otherwise it could never be completed).
+  const counted = lines.some((x) => !x.opt) ? lines.filter((x) => !x.opt) : lines;
+  const chain = counted.length ? chainOf(data, counted.map((x) => x.id)) : null;
+  return {
+    lines,
+    counted,
+    optional: lines.length - counted.length,
+    linesDone: counted.filter((x) => x.done).length,
+    chain,
+    have: chain ? [...chain].filter((q) => progress.quests[q]).length : 0,
+    complete: counted.length > 0 && counted.every((x) => x.done),
+  };
 }
 
 export function Home() {
@@ -58,12 +82,8 @@ export function Home() {
       </div>
       <div className="dungeon-grid">
         {list.map((d) => {
-          // A dungeon is complete only when every quest line leading to it is done.
-          const targets = dungeonTargets(data, d);
-          const all = targets.length ? chainOf(data, targets.map((x) => x.id)) : null;
-          const have = all ? [...all].filter((id) => progress.quests[id]).length : 0;
-          const linesDone = targets.filter((x) => [...chainOf(data, [x.id])].every((id) => progress.quests[id])).length;
-          const complete = targets.length > 0 && linesDone === targets.length;
+          // A dungeon is complete only when every required quest line leading to it is done.
+          const { counted, optional, linesDone, chain: all, have, complete } = dungeonStatus(data, d, progress);
           return (
             <Link key={d.id} to={`/dungeon/${d.id}`} className={`dungeon-card ${complete ? 'complete' : ''}`}>
               <div className="dungeon-card-head">
@@ -78,10 +98,11 @@ export function Home() {
                 <>
                   <div className="lines">
                     <span>
-                      {targets.length} quest line{targets.length > 1 ? 's' : ''}
+                      {counted.length} quest line{counted.length > 1 ? 's' : ''}
+                      {optional > 0 && <span className="muted"> (+{optional} optional)</span>}
                     </span>
                     <span className={complete ? 'ok' : linesDone ? 'partial' : 'muted'}>
-                      {linesDone}/{targets.length} done
+                      {linesDone}/{counted.length} done
                     </span>
                   </div>
                   <ProgressBar have={have} total={all.size} small />
@@ -103,11 +124,8 @@ export function DungeonPage({ id }) {
   const route = useRoute();
   const progress = useProgress();
   const d = data.dungeon.get(id);
-  const baseTargets = useMemo(() => (d ? dungeonTargets(data, d) : []), [data, d]);
-  const targets = baseTargets.map((x) => ({
-    ...x,
-    done: [...chainOf(data, [x.id])].every((q) => progress.quests[q]),
-  }));
+  const status = d ? dungeonStatus(data, d, progress) : null;
+  const targets = status?.lines ?? [];
   const wanted = Number(route.params.get('target'));
   const target = targets.find((x) => x.id === wanted)?.id ?? targets[0]?.id;
   const targetArr = useMemo(() => (target != null ? [target] : []), [target]);
@@ -140,18 +158,23 @@ export function DungeonPage({ id }) {
           {targets.length > 1 && (
             <div className="targets">
               <div className="muted">
-                {targets.length} quest lines lead to this dungeon ({targets.filter((x) => x.done).length}/
-                {targets.length} done). Showing the chain to:
+                {status.counted.length} quest line{status.counted.length > 1 ? 's lead' : ' leads'} to this dungeon (
+                {status.linesDone}/{status.counted.length} done)
+                {status.optional > 0 && `, plus ${status.optional} optional event/repeatable line(s) that don't count`}
+                . Showing the chain to:
               </div>
               <div className="chips">
                 {targets.map((x) => (
                   <button
                     key={x.id}
-                    className={`chip ${x.id === target ? 'on' : ''} ${x.done ? 'chip-done' : ''}`}
+                    className={`chip ${x.id === target ? 'on' : ''} ${x.done ? 'chip-done' : ''} ${
+                      x.opt && status.optional ? 'chip-opt' : ''
+                    }`}
                     onClick={() => navigate(`/dungeon/${id}?target=${x.id}`)}
                   >
                     {x.done && '✓ '}
                     {t(data.quest.get(x.id).n)} <span className="muted">({x.size})</span>
+                    {x.opt && status.optional > 0 && <span className="badge opt">optional</span>}
                   </button>
                 ))}
               </div>
