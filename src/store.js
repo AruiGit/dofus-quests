@@ -105,6 +105,10 @@ export const actions = {
   renameChar(id, name) {
     set({ ...state, chars: state.chars.map((c) => (c.id === id ? { ...c, name } : c)) });
   },
+  /** alignment: 'bonta' | 'brakmar' | 'neutral' | '' (not set = show everything) */
+  setAlign(id, alignment) {
+    set({ ...state, chars: state.chars.map((c) => (c.id === id ? { ...c, align: alignment || undefined } : c)) });
+  },
   removeChar(id) {
     let chars = state.chars.filter((c) => c.id !== id);
     if (!chars.length) chars = [newChar('My character')];
@@ -123,6 +127,7 @@ export const actions = {
     const clean = s.chars.map((c) => ({
       id: c.id,
       name: c.name,
+      ...(['bonta', 'brakmar', 'neutral'].includes(c.align) ? { align: c.align } : {}),
       quests: Object.fromEntries(Object.keys(c.quests).map((k) => [k, 1])),
       achs: Object.fromEntries(Object.keys(c.achs).map((k) => [k, 1])),
     }));
@@ -130,7 +135,7 @@ export const actions = {
       set({ version: 1, chars: clean, active: clean.some((c) => c.id === s.active) ? s.active : clean[0].id });
     } else {
       const ids = new Set(state.chars.map((c) => c.id));
-      const added = clean.map((c) => (ids.has(c.id) ? { ...newChar(c.name), quests: c.quests, achs: c.achs } : c));
+      const added = clean.map((c) => (ids.has(c.id) ? { ...c, id: newChar(c.name).id } : c));
       set({ ...state, chars: [...state.chars, ...added] });
     }
     return clean.length;

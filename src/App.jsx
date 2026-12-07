@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { DataContext, loadData } from './data.js';
-import { actions, setLang, useLang, useProgressState, useRoute } from './store.js';
+import { useEffect, useMemo, useState } from 'react';
+import { ALIGNMENTS, DataContext, dataFor, loadData } from './data.js';
+import { actions, setLang, useLang, useProgress, useProgressState, useRoute } from './store.js';
 import { Link } from './components/common.jsx';
 import {
   AchievementPage,
@@ -65,7 +65,7 @@ function Header({ route }) {
         >
           {state.chars.map((c) => (
             <option key={c.id} value={c.id}>
-              👤 {c.name}
+              {`👤 ${c.name}${ALIGNMENTS[c.align] ? ` (${ALIGNMENTS[c.align].label})` : ''}`}
             </option>
           ))}
           <option value="__manage">⚙ Manage characters…</option>
@@ -79,12 +79,15 @@ function Header({ route }) {
 }
 
 export default function App() {
-  const [data, setData] = useState(null);
+  const [raw, setRaw] = useState(null);
   const [error, setError] = useState(null);
   const route = useRoute();
+  const align = useProgress().align;
+  // Data as seen by the active character: quests of the other faction are removed.
+  const data = useMemo(() => (raw ? dataFor(raw, align) : null), [raw, align]);
 
   useEffect(() => {
-    loadData().then(setData, setError);
+    loadData().then(setRaw, setError);
   }, []);
 
   return (

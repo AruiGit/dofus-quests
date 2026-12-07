@@ -24,6 +24,10 @@ It is hosted on GitHub Pages and has no backend. Progress is stored in your brow
   - done quests are highlighted, and the next available quests are marked
   - progress bars for the chain and for achievements
   - several characters: add, rename, switch and delete them
+  - an alignment per character (Bonta, Brakmar, Neutral or not set). Quests the character can
+    never take are hidden from chains, dungeons, achievements and search. This is worked out from
+    the start conditions: `Ps=1` is Bonta, `Ps=2` is Brakmar, and `Qf=X` inherits quest X's
+    availability.
   - JSON export and import, either merging or replacing your characters
 - English or French data, with a dark theme that works on mobile.
 

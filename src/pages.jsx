@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { useData, chainOf, search, achievementState } from './data.js';
+import { useData, chainOf, search, achievementState, ALIGNMENTS } from './data.js';
 import { actions, navigate, useProgress, useProgressState, useRoute } from './store.js';
 import { Link, ProgressBar, SearchBox, goDungeon, useStartText, useT } from './components/common.jsx';
 import { ChainView, QuestCard } from './components/Chain.jsx';
@@ -72,6 +72,7 @@ export function Home() {
         <h1>Find a dungeon</h1>
         <p className="muted">See the full quest chain that leads to it, the achievements it unlocks, and track your progress.</p>
         <SearchBox {...searchProps} placeholder="Dungeon or boss name…" autoFocus />
+        <AlignmentNote />
       </section>
 
       <div className="toolbar">
@@ -197,7 +198,20 @@ export function QuestPage({ id }) {
   const startText = useStartText();
   const q = data.quest.get(id);
   const targets = useMemo(() => [id], [id]);
-  if (!q) return <NotFound what="Quest" />;
+  if (!q) {
+    const hiddenQ = data.allQuest.get(id);
+    if (!hiddenQ) return <NotFound what="Quest" />;
+    return (
+      <div className="page">
+        <div className="kicker">Quest · Lvl {hiddenQ.lvl}</div>
+        <h1>{t(hiddenQ.n)}</h1>
+        <p className="notice">
+          This quest is not available to your character&apos;s alignment, so it is hidden from chains and lists. You can
+          change the alignment on the <Link to="/characters">Characters</Link> page.
+        </p>
+      </div>
+    );
+  }
   const unlocks = data.unlocks.get(id) ?? [];
   const achs = data.achByQuest.get(id) ?? [];
   const cat = data.categories.quest[q.cat];
@@ -455,6 +469,43 @@ export function AchievementsPage() {
   );
 }
 
+function AlignmentNote() {
+  const data = useData();
+  const progress = useProgress();
+  const al = ALIGNMENTS[progress.align];
+  return (
+    <p className="muted small align-note">
+      {al ? (
+        <>
+          Showing quests for <strong>{al.label}</strong> · {data.hiddenCount} quests of other alignments hidden ·{' '}
+          <Link to="/characters">change</Link>
+        </>
+      ) : (
+        <>
+          Alignment not set: all faction quests are shown. <Link to="/characters">Set Bonta / Brakmar</Link> to hide
+          the other side.
+        </>
+      )}
+    </p>
+  );
+}
+
+function AlignmentSelect({ value, onChange }) {
+  return (
+    <label className="align-select">
+      <span className="muted small">Alignment</span>
+      <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not set (show all quests)</option>
+        {Object.entries(ALIGNMENTS).map(([k, v]) => (
+          <option key={k} value={k}>
+            {v.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function CharactersPage() {
   const data = useData();
   const state = useProgressState();
@@ -487,6 +538,11 @@ export function CharactersPage() {
     <div className="page">
       <h1>Characters & progress</h1>
       <p className="muted">Progress is saved in this browser only. Use export/import to back it up or move it to another device.</p>
+      <p className="muted">
+        Set each character&apos;s alignment to hide quests it can never take: the other faction&apos;s alignment quests
+        and faction variants (e.g. Frigost&apos;s Destiny / Fate / Rivalry). Neutral hides every quest that needs a
+        faction.
+      </p>
       <div className="char-list">
         {state.chars.map((c) => {
           const questsDone = Object.keys(c.quests).filter((k) => data.quest.has(Number(k))).length;
@@ -499,6 +555,7 @@ export function CharactersPage() {
                 aria-label="Character name"
                 onChange={(e) => actions.renameChar(c.id, e.target.value)}
               />
+              <AlignmentSelect value={c.align} onChange={(v) => actions.setAlign(c.id, v)} />
               <div className="muted small">
                 {questsDone} quests · {achDone} achievements
               </div>

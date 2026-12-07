@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 
 const FILES = ['quests', 'dungeons', 'achievements', 'npcs', 'subareas', 'categories', 'meta'];
 
+/** Loads the raw JSON files (index them per alignment with `dataFor`). */
 export async function loadData() {
   const base = `${import.meta.env.BASE_URL}data/`;
   const entries = await Promise.all(
@@ -11,7 +12,104 @@ export async function loadData() {
       return [f, await res.json()];
     }),
   );
-  return buildIndex(Object.fromEntries(entries));
+  return Object.fromEntries(entries);
+}
+
+// ---------- alignment ----------
+export const ALIGNMENTS = {
+  neutral: { side: 0, label: 'Neutral' },
+  bonta: { side: 1, label: 'Bonta' },
+  brakmar: { side: 2, label: 'Brakmar' },
+};
+const ALIGN_CATEGORY = { 9: 1, 10: 2 }; // quest categories "Bonta Alignment" / "Brakmar Alignment"
+
+/** Parses a DofusDB criterion string ("Qf=1&(Ps=1|Ps=2)") into a tree. */
+function parseCriterion(s) {
+  let i = 0;
+  const expr = () => {
+    const parts = [and()];
+    while (s[i] === '|') {
+      i++;
+      parts.push(and());
+    }
+    return parts.length === 1 ? parts[0] : { or: parts };
+  };
+  const and = () => {
+    const parts = [atom()];
+    while (s[i] === '&') {
+      i++;
+      parts.push(atom());
+    }
+    return parts.length === 1 ? parts[0] : { and: parts };
+  };
+  const atom = () => {
+    if (s[i] === '(') {
+      i++;
+      const e = expr();
+      if (s[i] === ')') i++;
+      return e;
+    }
+    const start = i;
+    while (i < s.length && !'&|()'.includes(s[i])) i++;
+    const m = s.slice(start, i).trim().match(/^([A-Za-z]{2})([=!<>~])(.*)$/);
+    return m ? { key: m[1], op: m[2], val: m[3] } : { any: true };
+  };
+  return expr();
+}
+
+/**
+ * Quest ids a character of the given side (0 neutral, 1 Bonta, 2 Brakmar) can never take.
+ * The start criterion is evaluated with only the alignment (Ps) known; other conditions count as
+ * satisfiable, and "Qf/Qa/Qc=X" inherits X's availability (so OR-alternatives work).
+ */
+function unavailableQuests(quests, side) {
+  const byId = new Map(quests.map((q) => [q.id, q]));
+  const memo = new Map();
+  const evalNode = (n) => {
+    if (n.or) return n.or.some(evalNode);
+    if (n.and) return n.and.every(evalNode);
+    if (n.key === 'Ps') {
+      if (n.op === '=') return side === Number(n.val);
+      if (n.op === '!') return side !== Number(n.val);
+    }
+    if (/^Q[fac]$/.test(n.key) && n.op === '=') return available(Number(n.val));
+    return true;
+  };
+  const available = (id) => {
+    const q = byId.get(id);
+    if (!q) return true;
+    if (memo.has(id)) return memo.get(id);
+    memo.set(id, true); // cycle guard
+    const catSide = ALIGN_CATEGORY[q.cat];
+    const ok = (catSide == null || catSide === side) && (!q.crit || evalNode(parseCriterion(q.crit)));
+    memo.set(id, ok);
+    return ok;
+  };
+  return new Set(quests.filter((q) => !available(q.id)).map((q) => q.id));
+}
+
+/**
+ * Builds the indexed data seen by a character. With an alignment set, quests the character can't
+ * take are removed everywhere (chains, dungeons, achievements, search).
+ */
+export function dataFor(raw, alignment) {
+  const side = ALIGNMENTS[alignment]?.side;
+  if (side == null) return { ...buildIndex(raw), allQuest: new Map(raw.quests.map((q) => [q.id, q])), hiddenCount: 0 };
+  const hidden = unavailableQuests(raw.quests, side);
+  const keep = (id) => !hidden.has(id);
+  const quests = raw.quests.filter((q) => keep(q.id)).map((q) => ({ ...q, req: q.req.filter(keep) }));
+  // Achievements whose quests are all unavailable disappear; others lose the unavailable alternatives.
+  let achievements = raw.achievements
+    .filter((a) => !a.quests.length || a.quests.some(keep))
+    .map((a) => ({ ...a, quests: a.quests.filter(keep) }));
+  const achIds = new Set(achievements.map((a) => a.id));
+  achievements = achievements.map((a) => ({ ...a, achs: a.achs.filter((x) => achIds.has(x)) }));
+  const dungeons = raw.dungeons.map((d) => ({ ...d, quests: d.quests.filter(keep), ach: d.ach.filter((x) => achIds.has(x)) }));
+  return {
+    ...buildIndex({ ...raw, quests, achievements, dungeons }),
+    allQuest: new Map(raw.quests.map((q) => [q.id, q])),
+    hiddenCount: hidden.size,
+  };
 }
 
 function buildIndex(raw) {
