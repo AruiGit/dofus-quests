@@ -58,17 +58,37 @@ export function Home() {
       </div>
       <div className="dungeon-grid">
         {list.map((d) => {
-          const target = dungeonTargets(data, d)[0];
-          const chain = target ? chainOf(data, [target.id]) : null;
-          const have = chain ? [...chain].filter((id) => progress.quests[id]).length : 0;
+          // A dungeon is complete only when every quest line leading to it is done.
+          const targets = dungeonTargets(data, d);
+          const all = targets.length ? chainOf(data, targets.map((x) => x.id)) : null;
+          const have = all ? [...all].filter((id) => progress.quests[id]).length : 0;
+          const linesDone = targets.filter((x) => [...chainOf(data, [x.id])].every((id) => progress.quests[id])).length;
+          const complete = targets.length > 0 && linesDone === targets.length;
           return (
-            <Link key={d.id} to={`/dungeon/${d.id}`} className="dungeon-card">
+            <Link key={d.id} to={`/dungeon/${d.id}`} className={`dungeon-card ${complete ? 'complete' : ''}`}>
               <div className="dungeon-card-head">
-                <strong>{t(d.n)}</strong>
+                <strong>
+                  {complete && '✓ '}
+                  {t(d.n)}
+                </strong>
                 <span className="lvl">Lvl {d.lvl}</span>
               </div>
               <div className="muted">{d.bosses.map((b) => t(b.n)).join(', ') || '—'}</div>
-              {chain ? <ProgressBar have={have} total={chain.size} small /> : <div className="muted small">No quest chain</div>}
+              {all ? (
+                <>
+                  <div className="lines">
+                    <span>
+                      {targets.length} quest line{targets.length > 1 ? 's' : ''}
+                    </span>
+                    <span className={complete ? 'ok' : linesDone ? 'partial' : 'muted'}>
+                      {linesDone}/{targets.length} done
+                    </span>
+                  </div>
+                  <ProgressBar have={have} total={all.size} small />
+                </>
+              ) : (
+                <div className="muted small">No quest chain</div>
+              )}
             </Link>
           );
         })}
@@ -81,8 +101,13 @@ export function DungeonPage({ id }) {
   const data = useData();
   const t = useT();
   const route = useRoute();
+  const progress = useProgress();
   const d = data.dungeon.get(id);
-  const targets = useMemo(() => (d ? dungeonTargets(data, d) : []), [data, d]);
+  const baseTargets = useMemo(() => (d ? dungeonTargets(data, d) : []), [data, d]);
+  const targets = baseTargets.map((x) => ({
+    ...x,
+    done: [...chainOf(data, [x.id])].every((q) => progress.quests[q]),
+  }));
   const wanted = Number(route.params.get('target'));
   const target = targets.find((x) => x.id === wanted)?.id ?? targets[0]?.id;
   const targetArr = useMemo(() => (target != null ? [target] : []), [target]);
@@ -115,15 +140,17 @@ export function DungeonPage({ id }) {
           {targets.length > 1 && (
             <div className="targets">
               <div className="muted">
-                {targets.length} quests require this dungeon. Showing the chain to:
+                {targets.length} quest lines lead to this dungeon ({targets.filter((x) => x.done).length}/
+                {targets.length} done). Showing the chain to:
               </div>
               <div className="chips">
                 {targets.map((x) => (
                   <button
                     key={x.id}
-                    className={`chip ${x.id === target ? 'on' : ''}`}
+                    className={`chip ${x.id === target ? 'on' : ''} ${x.done ? 'chip-done' : ''}`}
                     onClick={() => navigate(`/dungeon/${id}?target=${x.id}`)}
                   >
+                    {x.done && '✓ '}
                     {t(data.quest.get(x.id).n)} <span className="muted">({x.size})</span>
                   </button>
                 ))}

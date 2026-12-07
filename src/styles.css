@@ -838,3 +838,25 @@ a.chip:hover {
     margin-left: 0.3rem;
   }
 }
+
+/* dungeon quest-line status */
+.dungeon-card.complete {
+  border-color: rgba(76, 195, 138, 0.5);
+  background: linear-gradient(0deg, var(--green-soft), var(--green-soft)), var(--card);
+}
+.dungeon-card.complete strong {
+  color: var(--green);
+}
+.lines {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.lines .partial {
+  color: var(--accent);
+}
+.chip.chip-done {
+  border-color: rgba(76, 195, 138, 0.5);
+  color: var(--green);
+}
