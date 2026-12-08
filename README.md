@@ -32,8 +32,9 @@ It is hosted on GitHub Pages and has no backend. Progress is stored in your brow
   - JSON export and import, either merging or replacing your characters
 - **Dungeon details:** bosses, all monsters, the key and the entrance coordinates.
 - **Encyclopedia:**
-  - items, filterable by category, type and level, each with its effects, recipe, drop sources
-    and the recipes that use it;
+  - items, filterable by category, type, level and characteristics (e.g. AP ≥ 1 and
+    Vitality ≥ 300, using max rolls), sortable by any characteristic, each with its effects,
+    recipe, drop sources and the recipes that use it;
   - sets with their bonuses;
   - monsters with drop rates, areas and the dungeons they appear in.
   The encyclopedia data is loaded only when you open one of these pages.
@@ -42,7 +43,10 @@ It is hosted on GitHub Pages and has no backend. Progress is stored in your brow
   - swap items in either build, or copy a slot from the other build
   - changed slots are highlighted, and a stats table shows A, B and the difference
   - stats include set bonuses, with a max-roll or min-roll option
-  - each build is shown as an in-game style equipment view
+  - each build is shown as an in-game style equipment view; hovering an equipped item shows its
+    stats as used in the build (rolls, edits and extra effects)
+  - the item picker for a slot can also filter and sort by characteristics and previews the
+    hovered item
   - edit an item's rolled values or add extra ("exo") effects
   - character level, characteristic points with the in-game costs and scrolls. Costs are
     Vitality 1:1 and Wisdom 3:1; Strength, Intelligence, Chance and Agility cost 1, 2, 3, then 4

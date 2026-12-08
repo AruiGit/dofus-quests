@@ -3,6 +3,7 @@ import { search } from './data.js';
 import { navigate, useLang, useRoute } from './store.js';
 import { Link, useT } from './components/common.jsx';
 import { formatEffect, itemIcon, useEncyclopedia } from './encyclopedia.js';
+import { applyStatFilters, StatBadges, StatFilters } from './statFilters.jsx';
 
 // ---------- slots ----------
 // [key, label, allowed item super types]
@@ -292,14 +293,65 @@ function decodeShare(str) {
 
 // ---------- UI ----------
 
+/**
+ * An item's stats as in the game's tooltip. With a build/slot it shows the values used in the build
+ * (roll or edits, plus extra effects); without, the roll ranges. Uses spans so it can sit in a button.
+ */
+function ItemTip({ enc, item, build, slot, roll }) {
+  const t = useT();
+  const lang = useLang();
+  const mod = build ? modFor(build, slot) : null;
+  const lines = (item.eff ?? []).map((e, i) => {
+    const m = enc.meta.effects[e[0]];
+    if (!build || !m?.c) return { text: formatEffect(enc.meta, lang, e), neg: m?.sign < 0 };
+    const edited = mod?.eff?.[i];
+    const v = edited != null ? edited : rollValue(e[1], e[2], roll);
+    return { text: formatEffect(enc.meta, lang, [e[0], v, 0]), neg: m.sign < 0, edited: edited != null };
+  });
+  for (const [effectId, v] of mod?.extra ?? []) lines.push({ text: formatEffect(enc.meta, lang, [effectId, v, 0]), extra: true });
+  const set = item.set && enc.set.get(item.set);
+  return (
+    <span className="item-tip-body">
+      <span className="item-tip-head">
+        <img src={itemIcon(item.icon)} alt="" width="36" height="36" />
+        <span>
+          <span className="item-tip-name">{t(item.n)}</span>
+          <span className="muted small">
+            {t(enc.meta.types[item.t])} · Lvl {item.lvl}
+          </span>
+        </span>
+      </span>
+      {set && <span className="item-tip-set">{t(set.n)}</span>}
+      <span className="item-tip-effects">
+        {lines
+          .filter((l) => l.text)
+          .map((l, i) => (
+            <span key={i} className={`${l.neg ? 'neg' : ''} ${l.edited ? 'edited' : ''} ${l.extra ? 'extra' : ''}`}>
+              {l.extra ? '✨ ' : ''}
+              {l.text}
+              {l.edited ? ' ✎' : ''}
+            </span>
+          ))}
+      </span>
+    </span>
+  );
+}
+
 function SlotPicker({ enc, slot, onPick, onClose }) {
   const t = useT();
   const [q, setQ] = useState('');
+  const [filters, setFilters] = useState([]);
+  const [sort, setSort] = useState('');
+  const [hover, setHover] = useState(null);
   const types = SLOT_TYPES[slot];
-  const pool = enc.items.filter((i) => types.includes(superTypeOf(enc, i)) && i.eff?.length);
-  const results = q.trim()
-    ? search(pool, q, (i) => [i.n.en, i.n.fr ?? ''], 40)
-    : [];
+  const pool = useMemo(() => enc.items.filter((i) => types.includes(superTypeOf(enc, i)) && i.eff?.length), [enc, slot]);
+  const browsing = filters.some((f) => f.c) || sort;
+  const results = useMemo(() => {
+    if (q.trim()) return applyStatFilters(enc, search(pool, q, (i) => [i.n.en, i.n.fr ?? ''], 100000), filters, sort).slice(0, 60);
+    if (browsing) return applyStatFilters(enc, pool, filters, sort || 'lvl-desc').slice(0, 60);
+    return [];
+  }, [enc, pool, q, filters, sort]);
+  const preview = hover && enc.item.get(hover);
   return (
     <div className="slot-picker">
       <input
@@ -313,22 +365,44 @@ function SlotPicker({ enc, slot, onPick, onClose }) {
           if (e.key === 'Enter' && results[0]) onPick(results[0].id);
         }}
       />
-      <div className="slot-results">
+      <StatFilters enc={enc} filters={filters} onFilters={setFilters} sort={sort} onSort={setSort} compact />
+      <div className="slot-results" onMouseLeave={() => setHover(null)}>
         {results.map((i) => (
-          <button key={i.id} className="slot-result" onClick={() => onPick(i.id)}>
+          <button
+            key={i.id}
+            className="slot-result"
+            onClick={() => onPick(i.id)}
+            onMouseEnter={() => setHover(i.id)}
+            onFocus={() => setHover(i.id)}
+          >
             <img src={itemIcon(i.icon)} alt="" width="28" height="28" loading="lazy" />
-            <span>{t(i.n)}</span>
+            <span>
+              {t(i.n)}
+              <StatBadges enc={enc} itemId={i.id} filters={filters} sort={sort} />
+            </span>
             <span className="muted small">Lvl {i.lvl}</span>
           </button>
         ))}
-        {q.trim() && !results.length && <div className="muted small">No matching item for this slot.</div>}
+        {(q.trim() || browsing) && !results.length && <div className="muted small">No matching item for this slot.</div>}
+        {!q.trim() && !browsing && <div className="muted small">Type a name, or add a stat filter / sort to browse.</div>}
       </div>
+      {preview && (
+        <div className="item-tip static">
+          <ItemTip enc={enc} item={preview} />
+        </div>
+      )}
       <button className="ghost small" onClick={onClose}>
         Cancel
       </button>
     </div>
   );
 }
+
+// Which side of a doll slot its tooltip opens on.
+const TIP_SIDE = {
+  hat: 'right', cloak: 'right', belt: 'right', boots: 'right', weapon: 'right',
+  amulet: 'left', ring1: 'left', ring2: 'left', pet: 'left', shield: 'left',
+};
 
 const SLOT_ICONS = {
   amulet: '📿',
@@ -682,6 +756,7 @@ function CharacterPanel({ enc, build, stats }) {
 function BuildColumn({ enc, side, build, other, label, stats }) {
   const t = useT();
   const st = useBuilds();
+  const { roll } = st;
   const [selected, setSelected] = useState(null);
   const [picking, setPicking] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -750,7 +825,7 @@ function BuildColumn({ enc, side, build, other, label, stats }) {
                   key={key}
                   className={`doll-slot ${it ? 'filled' : ''} ${differs ? 'differs' : ''} ${selected === key ? 'selected' : ''} ${isModded(modFor(build, key)) ? 'modded' : ''}`}
                   style={{ gridArea: key }}
-                  title={it ? `${slotLabel}: ${t(it.n)} (lvl ${it.lvl})` : `${slotLabel}: empty`}
+                  title={it ? undefined : `${slotLabel}: empty`}
                   aria-label={it ? `${slotLabel}: ${t(it.n)}` : `${slotLabel}: empty`}
                   onClick={() => {
                     setSelected(key);
@@ -758,7 +833,12 @@ function BuildColumn({ enc, side, build, other, label, stats }) {
                   }}
                 >
                   {it ? (
-                    <img src={itemIcon(it.icon)} alt="" loading="lazy" />
+                    <>
+                      <img src={itemIcon(it.icon)} alt="" loading="lazy" />
+                      <span className={`item-tip ${TIP_SIDE[key] ?? 'above'}`} role="tooltip">
+                        <ItemTip enc={enc} item={it} build={build} slot={key} roll={roll} />
+                      </span>
+                    </>
                   ) : (
                     <span className="slot-ph" aria-hidden>
                       {SLOT_ICONS[key]}

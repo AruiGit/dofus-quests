@@ -5,6 +5,7 @@ import { Link, SearchBox, useT } from './components/common.jsx';
 import { NotFound } from './pages.jsx';
 import { builderActions, isEquippable } from './builder.jsx';
 import { formatEffect, gameToday, itemIcon, monsterImg, useAlmanax, useEncyclopedia } from './encyclopedia.js';
+import { applyStatFilters, StatBadges, StatFilters } from './statFilters.jsx';
 
 // ---------- shared bits ----------
 
@@ -85,7 +86,7 @@ function ShowMore({ shown, total, onMore }) {
 
 // Filters survive navigating to an item and back.
 const remembered = {
-  items: { q: '', st: '', type: '', min: '', max: '' },
+  items: { q: '', st: '', type: '', min: '', max: '', filters: [], sort: '' },
   monsters: { q: '', race: '' },
   sets: { q: '' },
 };
@@ -120,7 +121,7 @@ export function ItemsPage() {
     );
     if (f.q.trim()) list = search(list, f.q, (i) => [i.n.en, i.n.fr ?? '', String(i.id)], 100000);
     else list = [...list].sort((a, b) => b.lvl - a.lvl || a.n.en.localeCompare(b.n.en));
-    return list;
+    return applyStatFilters(enc.data, list, f.filters, f.sort);
   }, [enc.data, f]);
 
   if (!enc.data) return <Loading state={enc} />;
@@ -165,6 +166,13 @@ export function ItemsPage() {
           <input inputMode="numeric" placeholder="Max lvl" value={f.max} onChange={(e) => setF({ max: e.target.value })} />
         </div>
       </div>
+      <StatFilters
+        enc={enc.data}
+        filters={f.filters}
+        onFilters={(filters) => (setF({ filters }), setLimit(100))}
+        sort={f.sort}
+        onSort={(sort) => setF({ sort })}
+      />
       <p className="muted">{results.length} items</p>
       <div className="grid-list">
         {results.slice(0, limit).map((i) => (
@@ -176,6 +184,7 @@ export function ItemsPage() {
                 {t(meta.types[i.t])} · Lvl {i.lvl}
                 {i.r ? ' · craftable' : ''}
               </div>
+              <StatBadges enc={enc.data} itemId={i.id} filters={f.filters} sort={f.sort} />
             </div>
           </Link>
         ))}

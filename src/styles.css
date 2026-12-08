@@ -1671,3 +1671,85 @@ button.on {
 .set-next {
   margin-top: 0.3rem;
 }
+
+/* item tooltips */
+.item-tip {
+  display: none;
+  position: absolute;
+  z-index: 50;
+  width: 260px;
+  padding: 0.55rem 0.7rem;
+  background: #11141b;
+  border: 1px solid #59627a;
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--text);
+  pointer-events: none;
+  cursor: default;
+}
+.item-tip.right { left: calc(100% + 8px); top: 0; }
+.item-tip.left { right: calc(100% + 8px); top: 0; }
+.item-tip.above { bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); }
+@media (hover: hover) {
+  .doll-slot:hover .item-tip,
+  .doll-slot:focus-visible .item-tip {
+    display: block;
+  }
+}
+.item-tip.static {
+  display: block;
+  position: static;
+  width: auto;
+  margin-top: 0.4rem;
+}
+.item-tip-body,
+.item-tip-effects,
+.item-tip-head > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.item-tip-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+.item-tip-head img { width: 36px; height: 36px; }
+.item-tip-name { font-weight: 700; }
+.item-tip-set { color: #7bd88f; font-size: 0.8rem; margin-bottom: 0.25rem; }
+.item-tip-effects { gap: 1px; }
+.item-tip-effects .neg { color: var(--red); }
+.item-tip-effects .edited,
+.item-tip-effects .extra { color: var(--accent); }
+
+/* stat filters */
+.stat-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+}
+.stat-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.stat-filter-row select { min-width: 0; max-width: 220px; }
+.stat-filter-row input { width: 4.5rem; text-align: right; }
+.stat-filters label.inline { display: inline-flex; gap: 0.35rem; align-items: center; margin-left: auto; }
+.stat-filters.compact { font-size: 0.85rem; margin: 0.35rem 0; }
+.stat-badges { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.2rem; }
+.stat-badge {
+  font-size: 0.72rem;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.stat-badge.neg { background: rgba(224, 90, 90, 0.15); color: var(--red); }
+.stat-badge.zero { opacity: 0.5; }
+.slot-result > span:nth-child(2) { display: flex; flex-direction: column; }

@@ -57,10 +57,29 @@ function buildEncyclopedia([items, monsters, sets, meta]) {
       usedIn.get(ing).push(i.id);
     }
 
+  // Per item: characteristic -> value at max roll (sign applied), for stat filters and sorting.
+  const itemStats = new Map();
+  const statChars = new Set();
+  for (const i of items) {
+    const m = new Map();
+    for (const [effectId, from, to] of i.eff ?? []) {
+      const e = meta.effects[effectId];
+      if (!e?.c) continue;
+      const v = to && to !== from ? Math.max(from, to) : from;
+      m.set(e.c, (m.get(e.c) ?? 0) + e.sign * v);
+      statChars.add(e.c);
+    }
+    if (m.size) itemStats.set(i.id, m);
+  }
+  const chars = meta.characteristics ?? {};
+  const statList = [...statChars]
+    .filter((c) => chars[c])
+    .sort((a, b) => (chars[a].cat ?? 9) - (chars[b].cat ?? 9) || (chars[a].o ?? 0) - (chars[b].o ?? 0));
+
   const setLevel = new Map(sets.map((s) => [s.id, Math.max(0, ...s.items.map((id) => item.get(id)?.lvl ?? 0))]));
   const craftable = items.filter((i) => i.r?.i?.length);
 
-  return { items, monsters, sets, meta, item, monster, set, dropsByItem, usedIn, setLevel, craftable };
+  return { items, monsters, sets, meta, item, monster, set, dropsByItem, usedIn, setLevel, craftable, itemStats, statList };
 }
 
 export const useEncyclopedia = lazy(() =>
