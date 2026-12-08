@@ -50,6 +50,31 @@ function normalizeEffects(list, meta) {
   }
 }
 
+/** Splits a criterion on its top-level "|" (alternatives). */
+function topLevelOr(crit) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of crit) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === '|' && depth === 0) (out.push(cur), (cur = ''));
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+/**
+ * Items players can't get: GM-only (every alternative of the criterion needs admin rights, PX),
+ * made for one named player (PN~name), or marked as GM / test items in their name.
+ */
+export function isGmItem(i) {
+  const crit = i.crit ?? '';
+  if (crit && topLevelOr(crit).every((alt) => /PX[=<>!]/.test(alt))) return true;
+  if (/PN~/.test(crit)) return true;
+  return /\((GM|MJ)\)|\bGMs? Only\b|^\[!\]/i.test(i.n.en) || /\(MJ\)/.test(i.n.fr ?? '');
+}
+
 function buildEncyclopedia([items, monsters, sets, meta]) {
   for (const i of items) normalizeEffects(i.eff, meta);
   for (const s of sets) s.b.forEach((list) => normalizeEffects(list, meta));
@@ -94,7 +119,8 @@ function buildEncyclopedia([items, monsters, sets, meta]) {
   const setLevel = new Map(sets.map((s) => [s.id, Math.max(0, ...s.items.map((id) => item.get(id)?.lvl ?? 0))]));
   const craftable = items.filter((i) => i.r?.i?.length);
 
-  return { items, monsters, sets, meta, item, monster, set, dropsByItem, usedIn, setLevel, craftable, itemStats, statList };
+  const gmItems = new Set(items.filter(isGmItem).map((i) => i.id));
+  return { items, monsters, sets, meta, item, monster, set, dropsByItem, usedIn, setLevel, craftable, itemStats, statList, gmItems };
 }
 
 export const useEncyclopedia = lazy(() =>

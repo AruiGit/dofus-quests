@@ -344,7 +344,10 @@ function SlotPicker({ enc, slot, onPick, onClose }) {
   const [sort, setSort] = useState('');
   const [hover, setHover] = useState(null);
   const types = SLOT_TYPES[slot];
-  const pool = useMemo(() => enc.items.filter((i) => types.includes(superTypeOf(enc, i)) && i.eff?.length), [enc, slot]);
+  const pool = useMemo(
+    () => enc.items.filter((i) => types.includes(superTypeOf(enc, i)) && i.eff?.length && !enc.gmItems.has(i.id)),
+    [enc, slot],
+  );
   const browsing = filters.some((f) => f.c) || sort;
   const results = useMemo(() => {
     if (q.trim()) return applyStatFilters(enc, search(pool, q, (i) => [i.n.en, i.n.fr ?? ''], 100000), filters, sort).slice(0, 60);

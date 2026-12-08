@@ -86,7 +86,7 @@ function ShowMore({ shown, total, onMore }) {
 
 // Filters survive navigating to an item and back.
 const remembered = {
-  items: { q: '', st: '', type: '', min: '', max: '', filters: [], sort: '' },
+  items: { q: '', st: '', type: '', min: '', max: '', filters: [], sort: '', gm: false },
   monsters: { q: '', race: '' },
   sets: { q: '' },
 };
@@ -116,6 +116,7 @@ export function ItemsPage() {
       (i) =>
         i.lvl >= min &&
         i.lvl <= max &&
+        (f.gm || !enc.data.gmItems.has(i.id)) &&
         (!f.type || i.t === Number(f.type)) &&
         (!f.st || meta.types[i.t]?.st === Number(f.st)),
     );
@@ -173,7 +174,13 @@ export function ItemsPage() {
         sort={f.sort}
         onSort={(sort) => setF({ sort })}
       />
-      <p className="muted">{results.length} items</p>
+      <p className="muted row">
+        {results.length} items
+        <label className="inline small">
+          <input type="checkbox" checked={f.gm} onChange={(e) => setF({ gm: e.target.checked })} /> Show GM / unobtainable
+          items ({enc.data.gmItems.size})
+        </label>
+      </p>
       <div className="grid-list">
         {results.slice(0, limit).map((i) => (
           <Link key={i.id} to={`/item/${i.id}`} className="grid-card">
