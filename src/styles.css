@@ -1502,3 +1502,121 @@ a.chip:hover {
   border-left: 2px solid var(--accent);
   padding-left: 0.5rem;
 }
+
+/* builder: item stat editing & character */
+.doll-slot.modded::after {
+  content: '✎';
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 0.7rem;
+  color: var(--accent);
+}
+button.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.stat-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--border);
+}
+.stat-edit-row {
+  display: grid;
+  grid-template-columns: 1fr 4.5rem auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+.stat-edit-row input,
+.stat-edit-add input {
+  width: 4.5rem;
+  text-align: right;
+  padding: 0.25em 0.4em;
+}
+.stat-edit-row.edited span:first-child {
+  color: var(--accent);
+}
+.stat-edit-row .neg {
+  color: var(--red);
+}
+.stat-edit-add {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.stat-edit-add select {
+  flex: 1;
+  min-width: 0;
+}
+.char-panel {
+  max-width: 420px;
+  margin: 0.75rem auto 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.char-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.char-level {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.char-level input {
+  width: 4.5rem;
+  text-align: center;
+}
+.char-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.char-table th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  text-align: left;
+  padding: 0.2rem;
+}
+.char-table td {
+  padding: 0.25rem 0.2rem;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+.pts-input {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.pts-input button {
+  padding: 0.15em 0.45em;
+}
+.pts-input input {
+  width: 3.4rem;
+  text-align: center;
+  padding: 0.2em;
+}
+.scroll-input {
+  width: 3.2rem;
+  text-align: center;
+  padding: 0.2em;
+}
+.char-total {
+  font-weight: 700;
+  text-align: right;
+}
+.tiny {
+  font-size: 0.72rem;
+}
+.char-panel .row {
+  margin: 0.5rem 0 0.25rem;
+}

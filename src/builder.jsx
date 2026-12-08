@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { search } from './data.js';
 import { navigate, useRoute } from './store.js';
 import { Link, useT } from './components/common.jsx';
@@ -27,9 +27,47 @@ export const SLOTS = [
 const SLOT_TYPES = Object.fromEntries(SLOTS.map(([k, , st]) => [k, st]));
 const superTypeOf = (enc, item) => enc.meta.types[item.t]?.st;
 
+// ---------- character rules (unified since update 2.30) ----------
+// [characteristic id, label]
+export const CHAR_STATS = [
+  [11, 'Vitality'],
+  [12, 'Wisdom'],
+  [10, 'Strength'],
+  [15, 'Intelligence'],
+  [13, 'Chance'],
+  [14, 'Agility'],
+];
+export const MAX_LEVEL = 200;
+export const MAX_SCROLL = 100;
+const clampLevel = (l) => Math.min(MAX_LEVEL, Math.max(1, Math.round(Number(l) || 1)));
+/** Characteristic points earned up to a level: 5 per level gained. */
+export const pointsForLevel = (level) => (clampLevel(level) - 1) * 5;
+/** Cost of the next point of a characteristic whose base (invested) value is `current`. */
+export function nextPointCost(id, current) {
+  if (id === 11) return 1; // Vitality 1:1
+  if (id === 12) return 3; // Wisdom 3:1
+  return current < 100 ? 1 : current < 200 ? 2 : current < 300 ? 3 : 4; // elements: 1/2/3/4 per 100
+}
+/** Points spent to reach `amount` invested in a characteristic. */
+export function statCost(id, amount) {
+  let cost = 0;
+  for (let i = 0; i < amount; i++) cost += nextPointCost(id, i);
+  return cost;
+}
+export const defaultChar = () => ({ level: MAX_LEVEL, base: {}, scroll: {} });
+export const charOf = (build) => build?.char ?? defaultChar();
+export const pointsSpent = (ch) => CHAR_STATS.reduce((sum, [id]) => sum + statCost(id, ch.base[id] ?? 0), 0);
+
 // ---------- store (localStorage) ----------
 const KEY = 'dofus-quests:builds:v1';
-const newBuild = (name, slots = {}) => ({ id: Math.random().toString(36).slice(2, 10), name, slots });
+const clone = (x) => JSON.parse(JSON.stringify(x ?? {}));
+const newBuild = (name, data = {}) => ({
+  id: Math.random().toString(36).slice(2, 10),
+  name,
+  slots: clone(data.slots),
+  char: data.char ? clone(data.char) : defaultChar(),
+  mods: clone(data.mods),
+});
 let state = (() => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
@@ -58,9 +96,11 @@ export const builderActions = {
   equip(buildId, slot, itemId) {
     updateBuild(buildId, (b) => {
       const slots = { ...b.slots };
+      const mods = { ...(b.mods ?? {}) };
+      if (slots[slot] !== itemId) delete mods[slot]; // edited stats belong to the previous item
       if (itemId == null) delete slots[slot];
       else slots[slot] = itemId;
-      return { ...b, slots };
+      return { ...b, slots, mods };
     });
   },
   /** Puts an item into build A: the first empty matching slot, else the first matching slot. */
@@ -74,11 +114,24 @@ export const builderActions = {
     builderActions.equip(build.id, slot, itemId);
     return build.name;
   },
+  /** mod = { itemId, eff: {effectIndex: value}, extra: [[effectId, value]] } or null to reset. */
+  setMod(buildId, slot, mod) {
+    updateBuild(buildId, (b) => {
+      const mods = { ...(b.mods ?? {}) };
+      if (mod) mods[slot] = mod;
+      else delete mods[slot];
+      return { ...b, mods };
+    });
+  },
+  setChar(buildId, fn) {
+    updateBuild(buildId, (b) => ({ ...b, char: fn(clone(charOf(b))) }));
+  },
   select(side, id) {
     set({ ...state, [side]: id || null });
   },
-  create(side, name, slots) {
-    const b = newBuild(name, slots);
+  /** data: optional { slots, char, mods } to copy. */
+  create(side, name, data) {
+    const b = newBuild(name, data);
     set({ ...state, builds: [...state.builds, b], [side]: b.id });
   },
   rename(id, name) {
@@ -94,31 +147,97 @@ export const builderActions = {
   setRoll(roll) {
     set({ ...state, roll });
   },
+  exportJson() {
+    return JSON.stringify({ app: 'dofus-quests-builds', exportedAt: new Date().toISOString(), builds: state.builds }, null, 2);
+  },
+  /** Adds the builds from an export file (always as new builds). Returns how many were added. */
+  importJson(text) {
+    const o = JSON.parse(text);
+    const list = Array.isArray(o?.builds) ? o.builds : [];
+    const clean = list.map(sanitizeBuild).filter(Boolean);
+    if (!clean.length) throw new Error('No builds found in this file.');
+    const added = clean.map((b) => newBuild(b.name, b));
+    set({ ...state, builds: [...state.builds, ...added] });
+    return added.length;
+  },
 };
 export const isEquippable = (enc, item) => SLOTS.some(([, , types]) => types.includes(superTypeOf(enc, item)));
 
+/** Validates a build coming from a file or a share link. */
+function sanitizeBuild(o) {
+  if (!o || typeof o.name !== 'string' || !o.slots || typeof o.slots !== 'object') return null;
+  const num = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
+  const slots = Object.fromEntries(Object.entries(o.slots).filter(([k, v]) => SLOT_TYPES[k] && Number.isInteger(v)));
+  const c = o.char && typeof o.char === 'object' ? o.char : {};
+  const char = {
+    level: clampLevel(c.level ?? MAX_LEVEL),
+    base: Object.fromEntries(CHAR_STATS.map(([id]) => [id, num(c.base?.[id], 10000)]).filter(([, v]) => v)),
+    scroll: Object.fromEntries(CHAR_STATS.map(([id]) => [id, num(c.scroll?.[id], MAX_SCROLL)]).filter(([, v]) => v)),
+  };
+  const mods = {};
+  for (const [slot, m] of Object.entries(o.mods && typeof o.mods === 'object' ? o.mods : {})) {
+    if (!SLOT_TYPES[slot] || !m || m.itemId !== slots[slot]) continue;
+    mods[slot] = {
+      itemId: m.itemId,
+      eff: Object.fromEntries(Object.entries(m.eff ?? {}).filter(([k, v]) => /^\d+$/.test(k) && Number.isFinite(v))),
+      extra: (Array.isArray(m.extra) ? m.extra : []).filter(
+        (x) => Array.isArray(x) && Number.isInteger(x[0]) && Number.isFinite(x[1]),
+      ),
+    };
+  }
+  return { name: o.name.slice(0, 60), slots, char, mods };
+}
+
 // ---------- stats ----------
-function rollValue(from, to, roll) {
+export function rollValue(from, to, roll) {
   const hasRange = to != null && to !== 0 && to !== from;
   if (!hasRange) return from;
   return roll === 'min' ? Math.min(from, to) : Math.max(from, to);
 }
+/** The edits for the item currently in a slot (edits for a previous item are ignored). */
+export const modFor = (build, slot) => {
+  const m = build?.mods?.[slot];
+  return m && m.itemId === build.slots[slot] ? m : null;
+};
+export const isModded = (m) => !!m && (Object.keys(m.eff ?? {}).length > 0 || (m.extra ?? []).length > 0);
+export const HP_ID = 0; // pseudo characteristic for total health points
 
-/** Sums item effects (chosen roll) and set bonuses per characteristic. */
+/** Totals per characteristic: character base + scrolls + items (rolled or edited) + set bonuses. */
 function buildStats(enc, build, roll) {
   const totals = new Map();
-  const add = ([effectId, from, to]) => {
+  const addValue = (c, v) => totals.set(c, (totals.get(c) ?? 0) + v);
+  const addEffect = ([effectId, from, to]) => {
     const m = enc.meta.effects[effectId];
-    if (!m?.c) return;
-    totals.set(m.c, (totals.get(m.c) ?? 0) + m.sign * rollValue(from, to, roll));
+    if (m?.c) addValue(m.c, m.sign * rollValue(from, to, roll));
   };
+
+  const ch = charOf(build);
+  const level = clampLevel(ch.level);
+  for (const [id] of CHAR_STATS) {
+    const v = (ch.base[id] ?? 0) + (ch.scroll[id] ?? 0);
+    if (v) addValue(id, v);
+  }
+  addValue(1, level >= 100 ? 7 : 6); // AP
+  addValue(23, 3); // MP
+  addValue(26, 1); // Summons
+
   const setItems = new Map(); // setId -> distinct item ids
-  let level = 0;
-  for (const id of Object.values(build?.slots ?? {})) {
+  let gearLevel = 0;
+  for (const [slot, id] of Object.entries(build?.slots ?? {})) {
     const it = enc.item.get(id);
     if (!it) continue;
-    level = Math.max(level, it.lvl);
-    (it.eff ?? []).forEach(add);
+    gearLevel = Math.max(gearLevel, it.lvl);
+    const mod = modFor(build, slot);
+    (it.eff ?? []).forEach((e, i) => {
+      const m = enc.meta.effects[e[0]];
+      if (!m?.c) return;
+      const edited = mod?.eff?.[i];
+      addValue(m.c, m.sign * (edited != null ? edited : rollValue(e[1], e[2], roll)));
+    });
+    for (const [effectId, v] of mod?.extra ?? []) {
+      const m = enc.meta.effects[effectId];
+      if (m?.c) addValue(m.c, m.sign * v);
+    }
     if (it.set) {
       if (!setItems.has(it.set)) setItems.set(it.set, new Set());
       setItems.get(it.set).add(id);
@@ -128,41 +247,45 @@ function buildStats(enc, build, roll) {
   for (const [setId, ids] of setItems) {
     const s = enc.set.get(setId);
     if (!s) continue;
-    (s.b[ids.size] ?? []).forEach(add);
+    (s.b[ids.size] ?? []).forEach(addEffect);
     sets.push({ id: setId, count: ids.size, total: s.items.length });
   }
-  return { totals, sets, level };
+  // Health: 55 at level 1, +5 per level, + Vitality.
+  totals.set(HP_ID, 50 + 5 * level + (totals.get(11) ?? 0));
+  return { totals, sets, level: gearLevel, charLevel: level };
 }
 
 function warnings(enc, build, t) {
   const out = [];
-  const ids = Object.entries(build?.slots ?? {});
   const seen = new Map();
-  for (const [slot, id] of ids) {
+  for (const [slot, id] of Object.entries(build?.slots ?? {})) {
     const it = enc.item.get(id);
     if (!it) continue;
     const st = superTypeOf(enc, it);
     if ((st === 13 || (st === 3 && it.set)) && seen.has(id)) out.push(`${t(it.n)} is equipped twice`);
     seen.set(id, slot);
   }
+  const ch = charOf(build);
+  const spent = pointsSpent(ch);
+  const total = pointsForLevel(ch.level);
+  if (spent > total) out.push(`${spent - total} characteristic points over the level ${ch.level} limit`);
+  if (gearOver(enc, build, ch.level)) out.push(`some items need a higher level than ${ch.level}`);
   return out;
 }
+const gearOver = (enc, build, level) =>
+  Object.values(build?.slots ?? {}).some((id) => (enc.item.get(id)?.lvl ?? 0) > clampLevel(level));
 
 // ---------- share links ----------
-const encodeShare = (b) => btoa(unescape(encodeURIComponent(JSON.stringify({ n: b.name, s: b.slots }))));
+const encodeShare = (b) =>
+  btoa(unescape(encodeURIComponent(JSON.stringify({ name: b.name, slots: b.slots, char: b.char, mods: b.mods }))));
 function decodeShare(str) {
   try {
     const o = JSON.parse(decodeURIComponent(escape(atob(str))));
-    if (o && typeof o.n === 'string' && o.s && typeof o.s === 'object') {
-      const slots = Object.fromEntries(
-        Object.entries(o.s).filter(([k, v]) => SLOT_TYPES[k] && Number.isInteger(v)),
-      );
-      return { name: o.n.slice(0, 60), slots };
-    }
+    // Links made before character/item editing used {n, s}.
+    return sanitizeBuild(o?.s ? { name: o.n, slots: o.s } : o);
   } catch {
-    /* invalid link */
+    return null;
   }
-  return null;
 }
 
 // ---------- UI ----------
@@ -225,6 +348,7 @@ const SLOT_ICONS = {
 };
 // Characteristic ids shown in the middle of the equipment view.
 const DOLL_STATS = [
+  [0, 'HP'],
   [1, 'AP'],
   [23, 'MP'],
   [19, 'Range'],
@@ -243,6 +367,8 @@ function Silhouette() {
 /** Details of the selected slot: item, change / copy / remove, or the item search. */
 function SlotPanel({ enc, side, build, other, slot, picking, setPicking, onClose }) {
   const t = useT();
+  const { roll } = useBuilds();
+  const [editing, setEditing] = useState(false);
   const label = SLOTS.find(([k]) => k === slot)[1];
   const id = build.slots[slot];
   const it = id && enc.item.get(id);
@@ -296,14 +422,258 @@ function SlotPanel({ enc, side, build, other, slot, picking, setPicking, onClose
               </button>
             )}
             {it && (
+              <button className={`small ${editing ? 'on' : ''}`} onClick={() => setEditing((v) => !v)}>
+                ✎ {editing ? 'Done editing' : 'Edit stats'}
+              </button>
+            )}
+            {it && (
               <button className="small danger" onClick={() => builderActions.equip(build.id, slot, null)}>
                 Remove
               </button>
             )}
           </div>
+          {it && editing && <ItemStatEditor enc={enc} build={build} slot={slot} roll={roll} />}
         </>
       )}
     </div>
+  );
+}
+
+/** Edits the rolled values of an equipped item and adds extra ("exo") effects. */
+function ItemStatEditor({ enc, build, slot, roll }) {
+  const t = useT();
+  const id = build.slots[slot];
+  const it = enc.item.get(id);
+  const [extraEffect, setExtraEffect] = useState('');
+  const [extraValue, setExtraValue] = useState('1');
+  const chars = enc.meta.characteristics ?? {};
+  const mod = modFor(build, slot) ?? { itemId: id, eff: {}, extra: [] };
+  const save = (next) => builderActions.setMod(build.id, slot, next);
+  const statEffects = (it.eff ?? [])
+    .map((e, i) => [e, i, enc.meta.effects[e[0]]])
+    .filter(([, , m]) => m?.c);
+  // Positive stat effects, one per characteristic, for the extra-effect list.
+  const extraOptions = useMemo(() => {
+    const seen = new Set();
+    return Object.entries(enc.meta.effects)
+      .filter(([, m]) => m.c && m.sign > 0 && chars[m.c] && !seen.has(m.c) && seen.add(m.c))
+      .sort((x, y) => (chars[x[1].c].cat ?? 9) - (chars[y[1].c].cat ?? 9) || (chars[x[1].c].o ?? 0) - (chars[y[1].c].o ?? 0));
+  }, [enc]);
+  if (!it) return null;
+
+  return (
+    <div className="stat-editor">
+      {statEffects.map(([[effectId, from, to], i, m]) => {
+        const lo = to && to !== from ? Math.min(from, to) : from;
+        const hi = to && to !== from ? Math.max(from, to) : from;
+        const value = mod.eff[i] ?? rollValue(from, to, roll);
+        const edited = mod.eff[i] != null;
+        return (
+          <label key={i} className={`stat-edit-row ${edited ? 'edited' : ''}`}>
+            <span className={m.sign < 0 ? 'neg' : ''}>
+              {m.sign < 0 ? '−' : ''}
+              {t(chars[m.c]) || `#${m.c}`}
+            </span>
+            <input
+              inputMode="numeric"
+              value={value}
+              aria-label={`${t(chars[m.c])} value`}
+              onChange={(e) => {
+                const v = e.target.value.replace(/[^\d]/g, '');
+                const eff = { ...mod.eff };
+                if (v === '') delete eff[i];
+                else eff[i] = Number(v);
+                save({ ...mod, eff });
+              }}
+            />
+            <span className="muted small">{lo === hi ? `fixed ${lo}` : `${lo}–${hi}`}</span>
+          </label>
+        );
+      })}
+      {(mod.extra ?? []).map(([effectId, v], k) => {
+        const m = enc.meta.effects[effectId];
+        return (
+          <div key={`x${k}`} className="stat-edit-row edited extra">
+            <span>
+              ✨ {t(chars[m?.c]) || `#${effectId}`}
+            </span>
+            <input
+              inputMode="numeric"
+              value={v}
+              aria-label="Extra effect value"
+              onChange={(e) => {
+                const extra = mod.extra.map((x, j) => (j === k ? [x[0], Number(e.target.value.replace(/[^\d]/g, '')) || 0] : x));
+                save({ ...mod, extra });
+              }}
+            />
+            <button className="small danger" onClick={() => save({ ...mod, extra: mod.extra.filter((_, j) => j !== k) })}>
+              ✕
+            </button>
+          </div>
+        );
+      })}
+      <div className="stat-edit-add">
+        <select value={extraEffect} onChange={(e) => setExtraEffect(e.target.value)} aria-label="Extra effect">
+          <option value="">+ Extra effect (exo)…</option>
+          {extraOptions.map(([eid, m]) => (
+            <option key={eid} value={eid}>
+              {t(chars[m.c])}
+            </option>
+          ))}
+        </select>
+        <input inputMode="numeric" value={extraValue} onChange={(e) => setExtraValue(e.target.value.replace(/[^\d]/g, ''))} aria-label="Value" />
+        <button
+          className="small"
+          disabled={!extraEffect}
+          onClick={() => {
+            save({ ...mod, extra: [...(mod.extra ?? []), [Number(extraEffect), Number(extraValue) || 1]] });
+            setExtraEffect('');
+          }}
+        >
+          Add
+        </button>
+      </div>
+      {isModded(mod) && (
+        <button className="ghost small" onClick={() => save(null)}>
+          Reset to {roll === 'min' ? 'min' : 'max'} rolls
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Level, characteristic points (game costs) and scrolls of a build. */
+function CharacterPanel({ enc, build, stats }) {
+  const t = useT();
+  const ch = charOf(build);
+  const total = pointsForLevel(ch.level);
+  const spent = pointsSpent(ch);
+  const left = total - spent;
+  const chars = enc.meta.characteristics ?? {};
+  const update = (fn) => builderActions.setChar(build.id, (c) => (fn(c), c));
+  const add = (id, n) =>
+    update((c) => {
+      let cur = c.base[id] ?? 0;
+      let budget = pointsForLevel(c.level) - pointsSpent(c);
+      for (let k = 0; k < n && nextPointCost(id, cur) <= budget; k++) {
+        budget -= nextPointCost(id, cur);
+        cur++;
+      }
+      c.base[id] = cur;
+    });
+  const remove = (id, n) => update((c) => (c.base[id] = Math.max(0, (c.base[id] ?? 0) - n)));
+
+  return (
+    <details className="char-panel" open>
+      <summary>
+        Character · lvl {ch.level} ·{' '}
+        <span className={left < 0 ? 'error' : left > 0 ? 'ok' : 'muted'}>
+          {left} point{Math.abs(left) === 1 ? '' : 's'} left
+        </span>
+      </summary>
+      <div className="char-level">
+        <label>
+          Level{' '}
+          <input
+            inputMode="numeric"
+            value={ch.level}
+            onChange={(e) => update((c) => (c.level = clampLevel(e.target.value.replace(/\D/g, '') || 1)))}
+            aria-label="Character level"
+          />
+        </label>
+        <span className="muted small">
+          {spent}/{total} points spent
+        </span>
+      </div>
+      <table className="char-table">
+        <thead>
+          <tr>
+            <th>Stat</th>
+            <th>Points</th>
+            <th title="Scrolls (max 100, free)">Scroll</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {CHAR_STATS.map(([id, label]) => {
+            const base = ch.base[id] ?? 0;
+            const cost = nextPointCost(id, base);
+            return (
+              <tr key={id}>
+                <td>
+                  {t(chars[id]) || label}
+                  <div className="muted tiny">{cost} pt{cost > 1 ? 's' : ''} / point</div>
+                </td>
+                <td>
+                  <div className="pts-input">
+                    <button className="small" onClick={() => remove(id, 10)} aria-label={`-10 ${label}`}>
+                      «
+                    </button>
+                    <button className="small" onClick={() => remove(id, 1)} aria-label={`-1 ${label}`}>
+                      −
+                    </button>
+                    <input
+                      inputMode="numeric"
+                      value={base}
+                      aria-label={`${label} points`}
+                      onChange={(e) => update((c) => (c.base[id] = Number(e.target.value.replace(/\D/g, '')) || 0))}
+                    />
+                    <button className="small" onClick={() => add(id, 1)} aria-label={`+1 ${label}`}>
+                      +
+                    </button>
+                    <button className="small" onClick={() => add(id, 10)} aria-label={`+10 ${label}`}>
+                      »
+                    </button>
+                  </div>
+                </td>
+                <td>
+                  <input
+                    className="scroll-input"
+                    inputMode="numeric"
+                    value={ch.scroll[id] ?? 0}
+                    aria-label={`${label} scroll`}
+                    onChange={(e) =>
+                      update((c) => (c.scroll[id] = Math.min(MAX_SCROLL, Number(e.target.value.replace(/\D/g, '')) || 0)))
+                    }
+                  />
+                </td>
+                <td className="char-total">{stats.totals.get(id) ?? 0}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="row">
+        <button className="small" onClick={() => update((c) => CHAR_STATS.forEach(([id]) => (c.scroll[id] = MAX_SCROLL)))}>
+          Scroll all (100)
+        </button>
+        <button
+          className="small"
+          onClick={() =>
+            update((c) => {
+              // put every remaining point into the stat with the most invested (or Vitality)
+              const main = [...CHAR_STATS].sort((x, y) => (c.base[y[0]] ?? 0) - (c.base[x[0]] ?? 0))[0][0];
+              let cur = c.base[main] ?? 0;
+              let budget = pointsForLevel(c.level) - pointsSpent(c);
+              while (nextPointCost(main, cur) <= budget) {
+                budget -= nextPointCost(main, cur);
+                cur++;
+              }
+              c.base[main] = cur;
+            })
+          }
+        >
+          Rest into main stat
+        </button>
+        <button className="small danger" onClick={() => update((c) => (c.base = {}))}>
+          Reset points
+        </button>
+      </div>
+      <p className="muted tiny">
+        Costs as in game: Vitality 1:1, Wisdom 3:1, Strength/Intelligence/Chance/Agility 1, 2, 3 then 4 points per point
+        every 100. 5 points per level. Scrolls are free (max 100).
+      </p>
+    </details>
   );
 }
 
@@ -341,7 +711,7 @@ function BuildColumn({ enc, side, build, other, label, stats }) {
         </button>
         {build && (
           <>
-            <button className="small" onClick={() => builderActions.create(side, `${build.name} (copy)`, { ...build.slots })}>
+            <button className="small" onClick={() => builderActions.create(side, `${build.name} (copy)`, build)}>
               Duplicate
             </button>
             <button
@@ -376,7 +746,7 @@ function BuildColumn({ enc, side, build, other, label, stats }) {
               return (
                 <button
                   key={key}
-                  className={`doll-slot ${it ? 'filled' : ''} ${differs ? 'differs' : ''} ${selected === key ? 'selected' : ''}`}
+                  className={`doll-slot ${it ? 'filled' : ''} ${differs ? 'differs' : ''} ${selected === key ? 'selected' : ''} ${isModded(modFor(build, key)) ? 'modded' : ''}`}
                   style={{ gridArea: key }}
                   title={it ? `${slotLabel}: ${t(it.n)} (lvl ${it.lvl})` : `${slotLabel}: empty`}
                   aria-label={it ? `${slotLabel}: ${t(it.n)}` : `${slotLabel}: empty`}
@@ -405,7 +775,7 @@ function BuildColumn({ enc, side, build, other, label, stats }) {
                   </span>
                 ))}
               </div>
-              <div className="muted small">{stats.level ? `Lvl ${stats.level} gear` : 'No items yet'}</div>
+              <div className="muted small">{`Lvl ${stats.charLevel}`}{stats.level ? ` · gear lvl ${stats.level}` : ''}</div>
             </div>
           </div>
 
@@ -421,6 +791,7 @@ function BuildColumn({ enc, side, build, other, label, stats }) {
               onClose={() => (setSelected(null), setPicking(false))}
             />
           )}
+          <CharacterPanel enc={enc} build={build} stats={stats} />
         </>
       ) : (
         <p className="muted">Pick a second build to compare it with build A, or create a new one.</p>
@@ -439,7 +810,7 @@ const STAT_GROUPS = [
 
 function StatsTable({ enc, a, b }) {
   const t = useT();
-  const chars = enc.meta.characteristics ?? {};
+  const chars = { ...(enc.meta.characteristics ?? {}), [HP_ID]: { en: 'Health Points', fr: 'Points de vie', cat: 2, o: -1 } };
   const ids = new Set([...a.totals.keys(), ...(b?.totals.keys() ?? [])]);
   const fmt = (v) => (v == null || v === 0 ? '—' : v > 0 ? `${v}` : `${v}`);
   return (
@@ -497,6 +868,48 @@ function SetSummary({ enc, stats, label }) {
   );
 }
 
+/** Download / upload all builds as a JSON file. */
+function BuildsBackup() {
+  const fileRef = useRef(null);
+  const [msg, setMsg] = useState(null);
+  const doExport = () => {
+    const blob = new Blob([builderActions.exportJson()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `dofus-builds-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <>
+      <button className="small" onClick={doExport}>
+        ⬇ Export builds
+      </button>
+      <button className="small" onClick={() => fileRef.current.click()}>
+        ⬆ Import builds
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={async (e) => {
+          const file = e.target.files[0];
+          e.target.value = '';
+          if (!file) return;
+          try {
+            const n = builderActions.importJson(await file.text());
+            setMsg({ ok: true, text: `Imported ${n} build(s).` });
+          } catch (err) {
+            setMsg({ ok: false, text: `Import failed: ${err.message}` });
+          }
+        }}
+      />
+      {msg && <span className={`small ${msg.ok ? 'ok' : 'error'}`}>{msg.text}</span>}
+    </>
+  );
+}
+
 export function BuilderPage() {
   const enc = useEncyclopedia();
   const st = useBuilds();
@@ -522,9 +935,9 @@ export function BuilderPage() {
     <div className="page builder-page">
       <h1>Builder</h1>
       <p className="muted">
-        Equip items in build A and, to compare, in build B. Changed slots are highlighted and the table shows the
-        difference. Stats come from equipment and set bonuses only (no characteristic points). Builds are saved in
-        this browser.
+        Equip items in build A and, to compare, in build B. Click a slot to change it or edit the item&apos;s stats,
+        and set the character&apos;s level, points and scrolls below each build. Changed slots are highlighted and the
+        table shows the difference. Builds are saved automatically in this browser; export them to keep a backup.
       </p>
 
       {shared && (
@@ -533,7 +946,7 @@ export function BuilderPage() {
           <button
             className="small"
             onClick={() => {
-              builderActions.create('a', shared.name, shared.slots);
+              builderActions.create('a', shared.name, shared);
               navigate('/builder');
             }}
           >
@@ -542,7 +955,7 @@ export function BuilderPage() {
           <button
             className="small"
             onClick={() => {
-              builderActions.create('b', shared.name, shared.slots);
+              builderActions.create('b', shared.name, shared);
               navigate('/builder');
             }}
           >
@@ -561,10 +974,11 @@ export function BuilderPage() {
           </button>
         </div>
         {!b && (
-          <button className="small" onClick={() => builderActions.create('b', `${a.name} (variant)`, { ...a.slots })}>
+          <button className="small" onClick={() => builderActions.create('b', `${a.name} (variant)`, a)}>
             Compare with a copy of A
           </button>
         )}
+        <BuildsBackup />
       </div>
 
       <div className={`build-grid ${b ? 'two' : ''}`}>

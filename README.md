@@ -42,7 +42,13 @@ It is hosted on GitHub Pages and has no backend. Progress is stored in your brow
   - swap items in either build, or copy a slot from the other build
   - changed slots are highlighted, and a stats table shows A, B and the difference
   - stats include set bonuses, with a max-roll or min-roll option
-  - builds are saved in the browser and can be shared with a link
+  - each build is shown as an in-game style equipment view
+  - edit an item's rolled values or add extra ("exo") effects
+  - character level, characteristic points with the in-game costs and scrolls. Costs are
+    Vitality 1:1 and Wisdom 3:1; Strength, Intelligence, Chance and Agility cost 1, 2, 3, then 4
+    points per point every 100. You get 5 points per level and HP is 50 + 5 × level + Vitality.
+  - builds are saved in the browser automatically, can be exported to or imported from a JSON
+    file, and can be shared with a link that includes the character and item edits
 - **Craft calculator:** add items and get the total ingredients, optionally breaking
   intermediate crafts down. It includes a "gathered" checklist, the professions needed and a
   copy-to-clipboard button.
