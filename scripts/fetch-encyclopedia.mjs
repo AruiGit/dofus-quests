@@ -10,6 +10,25 @@ import { API, DELAY_MS, fetchAll, getUrl, select, stats, tr, uniq, writeJson } f
 
 const round = (x) => Math.round(x * 100) / 100;
 
+/** Effect text template plus, for stat effects, the characteristic it changes and its sign. */
+export const effectMeta = (e) => [
+  e.id,
+  {
+    ...tr(e.description),
+    ...(e.characteristic > 0 && e.category === 0 && /^[+-]$/.test(e.characteristicOperator)
+      ? { c: e.characteristic, sign: e.characteristicOperator === '-' ? -1 : 1 }
+      : {}),
+  },
+];
+
+/** Visible characteristics: name, category (2 main, 3 secondary, 4 damage, 5 resistances) and order. */
+export const characteristicMeta = (list) =>
+  Object.fromEntries(
+    list
+      .filter((c) => c.visible && c.id > 0 && c.name?.en)
+      .map((c) => [c.id, { ...tr(c.name), cat: c.categoryId, o: c.order, k: c.keyword }]),
+  );
+
 async function fetchAlmanax() {
   const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const byLang = {};
@@ -42,7 +61,16 @@ async function main() {
 
   const types = await fetchAll('item-types', select('id', 'name', 'superTypeId', 'isInEncyclopedia'), 'item types');
   const superTypes = await fetchAll('item-super-types', select('id', 'name'), 'item super types');
-  const effects = await fetchAll('effects', select('id', 'description'), 'effects');
+  const effects = await fetchAll(
+    'effects',
+    select('id', 'description', 'characteristic', 'characteristicOperator', 'category'),
+    'effects',
+  );
+  const characteristics = await fetchAll(
+    'characteristics',
+    select('id', 'keyword', 'name', 'categoryId', 'order', 'visible'),
+    'characteristics',
+  );
   const races = await fetchAll('monster-races', select('id', 'name'), 'monster races');
   const jobs = await fetchAll('jobs', select('id', 'name'), 'jobs');
   const recipes = await fetchAll('recipes', select('resultId', 'ingredientIds', 'quantities', 'jobId'), 'recipes');
@@ -128,7 +156,8 @@ async function main() {
   const meta = {
     types: Object.fromEntries(types.map((t) => [t.id, { ...tr(t.name), st: t.superTypeId }])),
     superTypes: Object.fromEntries(superTypes.map((t) => [t.id, tr(t.name)])),
-    effects: Object.fromEntries(effects.filter((e) => effectIds.has(e.id)).map((e) => [e.id, tr(e.description)])),
+    effects: Object.fromEntries(effects.filter((e) => effectIds.has(e.id)).map(effectMeta)),
+    characteristics: characteristicMeta(characteristics),
     races: Object.fromEntries(races.map((r) => [r.id, tr(r.name)])),
     jobs: Object.fromEntries(jobs.map((j) => [j.id, tr(j.name)])),
     fetchedAt: new Date().toISOString(),
@@ -145,7 +174,7 @@ async function main() {
   );
 }
 
-main().catch((err) => {
+if (process.argv[1]?.endsWith('fetch-encyclopedia.mjs')) main().catch((err) => {
   console.error(err);
   process.exit(1);
 });

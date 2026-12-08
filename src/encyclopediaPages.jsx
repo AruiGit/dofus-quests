@@ -3,6 +3,7 @@ import { useData, search } from './data.js';
 import { craftActions, useCraft, useLang, useRoute } from './store.js';
 import { Link, SearchBox, useT } from './components/common.jsx';
 import { NotFound } from './pages.jsx';
+import { builderActions, isEquippable } from './builder.jsx';
 import { formatEffect, gameToday, itemIcon, monsterImg, useAlmanax, useEncyclopedia } from './encyclopedia.js';
 
 // ---------- shared bits ----------
@@ -191,6 +192,7 @@ export function ItemPage({ id }) {
   const data = useData();
   const craft = useCraft();
   const [showAllUses, setShowAllUses] = useState(false);
+  const [equipped, setEquipped] = useState(null);
   if (!enc.data) return <Loading state={enc} />;
   const e = enc.data;
   const it = e.item.get(id);
@@ -231,6 +233,16 @@ export function ItemPage({ id }) {
         <section>
           <h2>Effects</h2>
           <Effects enc={e} list={it.eff} />
+          {isEquippable(e, it) && (
+            <div className="row" style={{ marginTop: '0.75rem' }}>
+              <button onClick={() => setEquipped(builderActions.equipAuto(e, id))}>🛡️ Equip in build A</button>
+              {equipped && (
+                <Link to="/builder" className="muted">
+                  Equipped in “{equipped}” →
+                </Link>
+              )}
+            </div>
+          )}
         </section>
       )}
       {it.crit && (
@@ -699,22 +711,6 @@ export function AlmanaxCard({ day, big }) {
         </div>
       </div>
     </div>
-  );
-}
-
-export function AlmanaxToday() {
-  const alm = useAlmanax();
-  if (!alm.data) return null;
-  const day = alm.data.find((a) => a.d === gameToday());
-  if (!day) return null;
-  return (
-    <section className="almanax-today">
-      <div className="toolbar" style={{ margin: '1rem 0 0.5rem' }}>
-        <h2 style={{ margin: 0 }}>Today&apos;s Almanax</h2>
-        <Link to="/almanax">Next days →</Link>
-      </div>
-      <AlmanaxCard day={day} />
-    </section>
   );
 }
 

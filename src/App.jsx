@@ -22,6 +22,7 @@ import {
   SetPage,
   SetsPage,
 } from './encyclopediaPages.jsx';
+import { BuilderPage } from './builder.jsx';
 
 function Page({ route }) {
   const [section, id] = route.parts;
@@ -51,6 +52,8 @@ function Page({ route }) {
       return <MonstersPage />;
     case 'monster':
       return <MonsterPage key={num} id={num} />;
+    case 'builder':
+      return <BuilderPage />;
     case 'craft':
       return <CraftPage />;
     case 'almanax':
@@ -71,6 +74,7 @@ function Header({ route }) {
     ['/quests', 'Quests', ['quests', 'quest']],
     ['/achievements', 'Achievements', ['achievements', 'achievement']],
     ['/items', 'Encyclopedia', ['items', 'item', 'sets', 'set', 'monsters', 'monster']],
+    ['/builder', 'Builder', ['builder']],
     ['/craft', 'Craft', ['craft']],
     ['/almanax', 'Almanax', ['almanax']],
   ];

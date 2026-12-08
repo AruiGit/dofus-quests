@@ -2,7 +2,7 @@
 
 A static fan site for **Dofus 3** that shows the quest chains leading to each dungeon, the
 achievements they unlock, and lets you track your progress for several characters. It also has
-an item / set / monster encyclopedia, a craft calculator and the Almanax calendar.
+an item / set / monster encyclopedia, a build comparer, a craft calculator and the Almanax calendar.
 It is hosted on GitHub Pages and has no backend. Progress is stored in your browser.
 
 ## Features
@@ -37,11 +37,16 @@ It is hosted on GitHub Pages and has no backend. Progress is stored in your brow
   - sets with their bonuses;
   - monsters with drop rates, areas and the dungeons they appear in.
   The encyclopedia data is loaded only when you open one of these pages.
+- **Builder:**
+  - equip items in 16 slots and compare two builds side by side
+  - swap items in either build, or copy a slot from the other build
+  - changed slots are highlighted, and a stats table shows A, B and the difference
+  - stats include set bonuses, with a max-roll or min-roll option
+  - builds are saved in the browser and can be shared with a link
 - **Craft calculator:** add items and get the total ingredients, optionally breaking
   intermediate crafts down. It includes a "gathered" checklist, the professions needed and a
   copy-to-clipboard button.
-- **Almanax:** today's offering and bonus on the home page, plus the next year, searchable by
-  item or bonus.
+- **Almanax:** the daily offering and bonus for the coming months, searchable by item or bonus.
 - English or French data, with a dark theme that works on mobile.
 
 ## Running locally
@@ -83,7 +88,7 @@ with backoff on 429 and 5xx errors.
 | `meta.json` | Game version and fetch date |
 | `enc/items.json` | Encyclopedia items: type, level, effects, recipe (`r`), set |
 | `enc/monsters.json` | Monsters: family, levels, drops with rates, areas |
-| `enc/sets.json`, `enc/meta.json` | Sets with bonuses; item types, effect texts, families, professions |
+| `enc/sets.json`, `enc/meta.json` | Sets with bonuses; item types, effect texts with their characteristic and sign, characteristics, families, professions |
 | `almanax.json` | Almanax from one week ago to about a year ahead |
 
 ### How the data is built

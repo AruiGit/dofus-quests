@@ -5,7 +5,6 @@ import { Link, ProgressBar, SearchBox, goDungeon, useStartText, useT } from './c
 import { ChainView, QuestCard } from './components/Chain.jsx';
 import { AchievementList, AchievementRow, achievementsForChain } from './components/Achievements.jsx';
 import { itemIcon, monsterImg } from './encyclopedia.js';
-import { AlmanaxToday } from './encyclopediaPages.jsx';
 
 function useDungeonSearchProps() {
   const data = useData();
@@ -76,7 +75,6 @@ export function Home() {
         <SearchBox {...searchProps} placeholder="Dungeon or boss name…" autoFocus />
         <AlignmentNote />
       </section>
-      <AlmanaxToday />
 
       <div className="toolbar">
         <h2>All dungeons</h2>
