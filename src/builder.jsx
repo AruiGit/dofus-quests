@@ -205,10 +205,113 @@ function SlotPicker({ enc, slot, onPick, onClose }) {
   );
 }
 
-function BuildColumn({ enc, side, build, other, label }) {
+const SLOT_ICONS = {
+  amulet: '📿',
+  hat: '🎩',
+  cloak: '🧣',
+  belt: '🎗️',
+  boots: '👢',
+  ring1: '💍',
+  ring2: '💍',
+  weapon: '⚔️',
+  shield: '🛡️',
+  pet: '🐾',
+  dofus1: '🥚',
+  dofus2: '🥚',
+  dofus3: '🥚',
+  dofus4: '🥚',
+  dofus5: '🥚',
+  dofus6: '🥚',
+};
+// Characteristic ids shown in the middle of the equipment view.
+const DOLL_STATS = [
+  [1, 'AP'],
+  [23, 'MP'],
+  [19, 'Range'],
+  [11, 'Vitality'],
+];
+
+function Silhouette() {
+  return (
+    <svg className="silhouette" viewBox="0 0 100 150" aria-hidden>
+      <circle cx="50" cy="24" r="16" />
+      <path d="M28 48 Q50 40 72 48 L80 92 Q76 96 70 94 L66 70 L64 104 L70 142 Q62 146 56 142 L50 108 L44 142 Q38 146 30 142 L36 104 L34 70 L30 94 Q24 96 20 92 Z" />
+    </svg>
+  );
+}
+
+/** Details of the selected slot: item, change / copy / remove, or the item search. */
+function SlotPanel({ enc, side, build, other, slot, picking, setPicking, onClose }) {
+  const t = useT();
+  const label = SLOTS.find(([k]) => k === slot)[1];
+  const id = build.slots[slot];
+  const it = id && enc.item.get(id);
+  const otherId = other?.slots[slot];
+  const otherItem = otherId && enc.item.get(otherId);
+  return (
+    <div className="slot-panel">
+      <div className="slot-panel-head">
+        <span className="slot-label">{label}</span>
+        <button className="ghost small" onClick={onClose} aria-label="Close">
+          ✕
+        </button>
+      </div>
+      {picking ? (
+        <SlotPicker
+          enc={enc}
+          slot={slot}
+          onClose={() => (it ? setPicking(false) : onClose())}
+          onPick={(itemId) => {
+            builderActions.equip(build.id, slot, itemId);
+            setPicking(false);
+          }}
+        />
+      ) : (
+        <>
+          {it ? (
+            <Link to={`/item/${id}`} className="item-link">
+              <img src={itemIcon(it.icon)} alt="" width="36" height="36" loading="lazy" />
+              <span>
+                {t(it.n)}{' '}
+                <span className="muted small">
+                  · {t(enc.meta.types[it.t])} · lvl {it.lvl}
+                </span>
+              </span>
+            </Link>
+          ) : (
+            <span className="muted">Empty slot</span>
+          )}
+          {other && otherId !== id && (
+            <div className="muted small slot-other">
+              Build {side === 'a' ? 'B' : 'A'} has: {otherItem ? t(otherItem.n) : 'nothing'}
+            </div>
+          )}
+          <div className="slot-buttons">
+            <button className="small" onClick={() => setPicking(true)}>
+              {it ? 'Change' : 'Equip'}
+            </button>
+            {other && otherId !== id && (
+              <button className="small" onClick={() => builderActions.equip(build.id, slot, otherId ?? null)}>
+                Copy from {side === 'a' ? 'B' : 'A'}
+              </button>
+            )}
+            {it && (
+              <button className="small danger" onClick={() => builderActions.equip(build.id, slot, null)}>
+                Remove
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function BuildColumn({ enc, side, build, other, label, stats }) {
   const t = useT();
   const st = useBuilds();
-  const [picking, setPicking] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [picking, setPicking] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const share = () => {
@@ -264,61 +367,61 @@ function BuildColumn({ enc, side, build, other, label }) {
       </div>
 
       {build ? (
-        <div className="slots">
-          {SLOTS.map(([key, slotLabel]) => {
-            const id = build.slots[key];
-            const it = id && enc.item.get(id);
-            const differs = other && other.slots[key] !== build.slots[key];
-            return (
-              <div key={key} className={`slot ${differs ? 'differs' : ''} ${it ? '' : 'empty'}`}>
-                <div className="slot-label">{slotLabel}</div>
-                {picking === key ? (
-                  <SlotPicker
-                    enc={enc}
-                    slot={key}
-                    onClose={() => setPicking(null)}
-                    onPick={(itemId) => {
-                      builderActions.equip(build.id, key, itemId);
-                      setPicking(null);
-                    }}
-                  />
-                ) : (
-                  <div className="slot-body">
-                    {it ? (
-                      <Link to={`/item/${id}`} className="item-link">
-                        <img src={itemIcon(it.icon)} alt="" width="32" height="32" loading="lazy" />
-                        <span>
-                          {t(it.n)} <span className="muted small">· {it.lvl}</span>
-                        </span>
-                      </Link>
-                    ) : (
-                      <span className="muted small">Empty</span>
-                    )}
-                    <div className="slot-buttons">
-                      <button className="small" onClick={() => setPicking(key)}>
-                        {it ? 'Change' : 'Equip'}
-                      </button>
-                      {other && other.slots[key] !== build.slots[key] && (
-                        <button
-                          className="small ghost"
-                          title={`Copy this slot from build ${side === 'a' ? 'B' : 'A'}`}
-                          onClick={() => builderActions.equip(build.id, key, other.slots[key] ?? null)}
-                        >
-                          {side === 'a' ? '← B' : '← A'}
-                        </button>
-                      )}
-                      {it && (
-                        <button className="small danger" onClick={() => builderActions.equip(build.id, key, null)} aria-label="Remove">
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
+        <>
+          <div className="doll">
+            {SLOTS.map(([key, slotLabel]) => {
+              const id = build.slots[key];
+              const it = id && enc.item.get(id);
+              const differs = other && other.slots[key] !== build.slots[key];
+              return (
+                <button
+                  key={key}
+                  className={`doll-slot ${it ? 'filled' : ''} ${differs ? 'differs' : ''} ${selected === key ? 'selected' : ''}`}
+                  style={{ gridArea: key }}
+                  title={it ? `${slotLabel}: ${t(it.n)} (lvl ${it.lvl})` : `${slotLabel}: empty`}
+                  aria-label={it ? `${slotLabel}: ${t(it.n)}` : `${slotLabel}: empty`}
+                  onClick={() => {
+                    setSelected(key);
+                    setPicking(!it);
+                  }}
+                >
+                  {it ? (
+                    <img src={itemIcon(it.icon)} alt="" loading="lazy" />
+                  ) : (
+                    <span className="slot-ph" aria-hidden>
+                      {SLOT_ICONS[key]}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            <div className="doll-center">
+              <Silhouette />
+              <div className="doll-name">{build.name}</div>
+              <div className="doll-stats">
+                {DOLL_STATS.map(([cid, name]) => (
+                  <span key={cid}>
+                    <strong>{stats.totals.get(cid) ?? 0}</strong> {name}
+                  </span>
+                ))}
               </div>
-            );
-          })}
-        </div>
+              <div className="muted small">{stats.level ? `Lvl ${stats.level} gear` : 'No items yet'}</div>
+            </div>
+          </div>
+
+          {selected && (
+            <SlotPanel
+              enc={enc}
+              side={side}
+              build={build}
+              other={other}
+              slot={selected}
+              picking={picking}
+              setPicking={setPicking}
+              onClose={() => (setSelected(null), setPicking(false))}
+            />
+          )}
+        </>
       ) : (
         <p className="muted">Pick a second build to compare it with build A, or create a new one.</p>
       )}
@@ -465,8 +568,8 @@ export function BuilderPage() {
       </div>
 
       <div className={`build-grid ${b ? 'two' : ''}`}>
-        <BuildColumn enc={e} side="a" label="A" build={a} other={b} />
-        <BuildColumn enc={e} side="b" label="B" build={b} other={a} />
+        <BuildColumn enc={e} side="a" label="A" build={a} other={b} stats={sa} />
+        <BuildColumn enc={e} side="b" label="B" build={b} other={a} stats={sb} />
       </div>
 
       {[...warnA.map((w) => `A: ${w}`), ...warnB.map((w) => `B: ${w}`)].map((w) => (

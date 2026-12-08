@@ -1385,3 +1385,120 @@ a.chip:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* equipment view (paper doll) */
+.doll {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-areas:
+    'hat    c c c c amulet'
+    'cloak  c c c c ring1'
+    'belt   c c c c ring2'
+    'boots  c c c c pet'
+    'weapon c c c c shield'
+    'dofus1 dofus2 dofus3 dofus4 dofus5 dofus6';
+  gap: 6px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 10px;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(224, 166, 58, 0.1), transparent 60%),
+    linear-gradient(180deg, #232733, #1a1d25);
+  border: 1px solid var(--border);
+}
+.doll-slot {
+  position: relative;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 35%, #2e3442, #1b1f28);
+  border: 2px solid #3a4152;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+.doll-slot:hover {
+  border-color: var(--blue);
+}
+.doll-slot.filled {
+  border-color: #59627a;
+}
+.doll-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6));
+}
+.slot-ph {
+  font-size: clamp(1rem, 4vw, 1.4rem);
+  opacity: 0.28;
+  filter: grayscale(1);
+}
+.doll-slot.differs {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 10px rgba(224, 166, 58, 0.35), inset 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.doll-slot.selected {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px var(--blue), inset 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.doll-center {
+  grid-area: c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.25rem;
+  text-align: center;
+}
+.silhouette {
+  width: 46%;
+  max-width: 110px;
+  fill: #3a4152;
+  opacity: 0.85;
+}
+.build-b .silhouette {
+  fill: #33415e;
+}
+.doll-name {
+  font-weight: 700;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doll-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.1rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.doll-stats strong {
+  color: var(--text);
+}
+.slot-panel {
+  max-width: 420px;
+  margin: 0.6rem auto 0;
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  background: var(--card);
+  border: 1px solid var(--blue);
+  border-radius: var(--radius);
+}
+.slot-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.slot-other {
+  border-left: 2px solid var(--accent);
+  padding-left: 0.5rem;
+}
