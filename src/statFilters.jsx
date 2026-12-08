@@ -7,7 +7,8 @@ export const statOf = (enc, itemId, c) => enc.itemStats.get(itemId)?.get(c) ?? 0
 
 /**
  * filters: [{ c, min }] – the item must have at least `min` of characteristic c (or any if empty).
- * sort: 'lvl-desc' | 'lvl-asc' | 'name' | 'stat:<c>'
+ * sort: '' | 'lvl-desc' | 'lvl-asc' | 'name' | 'stat:<c>' (highest first) | 'stat:<c>:asc' (lowest first).
+ * Sorting by a characteristic keeps only items that have it.
  */
 export function applyStatFilters(enc, list, filters, sort) {
   const active = filters.filter((f) => f.c);
@@ -24,8 +25,11 @@ export function applyStatFilters(enc, list, filters, sort) {
     if (sort === 'lvl-asc') out.sort((a, b) => a.lvl - b.lvl || a.id - b.id);
     else if (sort === 'name') out.sort((a, b) => a.n.en.localeCompare(b.n.en));
     else if (sort.startsWith('stat:')) {
-      const c = Number(sort.slice(5));
-      out.sort((a, b) => statOf(enc, b.id, c) - statOf(enc, a.id, c) || b.lvl - a.lvl);
+      const [, cs, dir] = sort.split(':');
+      const c = Number(cs);
+      const k = dir === 'asc' ? 1 : -1;
+      out = out.filter((i) => statOf(enc, i.id, c) !== 0);
+      out.sort((a, b) => k * (statOf(enc, a.id, c) - statOf(enc, b.id, c)) || b.lvl - a.lvl);
     } else out.sort((a, b) => b.lvl - a.lvl || a.id - b.id);
   }
   return out;
@@ -83,12 +87,16 @@ export function StatFilters({ enc, filters, onFilters, sort, onSort, compact }) 
         </button>
         <label className="inline small">
           Sort
-          <select value={sort} onChange={(e) => onSort(e.target.value)} aria-label="Sort">
+          <select
+            value={sort.replace(/:asc$/, '')}
+            onChange={(e) => onSort(e.target.value + (sort.endsWith(':asc') && e.target.value.startsWith('stat:') ? ':asc' : ''))}
+            aria-label="Sort"
+          >
             <option value="">Default</option>
             <option value="lvl-desc">Level (high → low)</option>
             <option value="lvl-asc">Level (low → high)</option>
             <option value="name">Name</option>
-            <optgroup label="Highest stat">
+            <optgroup label="By characteristic">
               {enc.statList.map((c) => (
                 <option key={c} value={`stat:${c}`}>
                   {t(chars[c])}
@@ -96,6 +104,15 @@ export function StatFilters({ enc, filters, onFilters, sort, onSort, compact }) 
               ))}
             </optgroup>
           </select>
+          {sort.startsWith('stat:') && (
+            <button
+              className="small"
+              onClick={() => onSort(sort.endsWith(':asc') ? sort.slice(0, -4) : sort + ':asc')}
+              title="Reverse the order"
+            >
+              {sort.endsWith(':asc') ? '↑ Lowest first' : '↓ Highest first'}
+            </button>
+          )}
         </label>
       </div>
     </div>
@@ -106,7 +123,7 @@ export function StatFilters({ enc, filters, onFilters, sort, onSort, compact }) 
 export function StatBadges({ enc, itemId, filters, sort }) {
   const t = useT();
   const chars = enc.meta.characteristics ?? {};
-  const cs = [...new Set([...filters.map((f) => Number(f.c)), sort?.startsWith('stat:') ? Number(sort.slice(5)) : null])].filter(
+  const cs = [...new Set([...filters.map((f) => Number(f.c)), sort?.startsWith('stat:') ? Number(sort.split(':')[1]) : null])].filter(
     Boolean,
   );
   if (!cs.length) return null;

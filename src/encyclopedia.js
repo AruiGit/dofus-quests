@@ -37,7 +37,22 @@ function lazy(loader) {
   return useLazy;
 }
 
+/**
+ * DofusDB stores maluses as negative values of an effect that is itself a "minus" effect
+ * (e.g. "-#1 Vitality" with -20). Keep the magnitude only, so the sign comes from the effect once.
+ */
+function normalizeEffects(list, meta) {
+  for (const e of list ?? []) {
+    if (meta.effects[e[0]]?.sign < 0) {
+      e[1] = Math.abs(e[1]);
+      if (e[2]) e[2] = Math.abs(e[2]);
+    }
+  }
+}
+
 function buildEncyclopedia([items, monsters, sets, meta]) {
+  for (const i of items) normalizeEffects(i.eff, meta);
+  for (const s of sets) s.b.forEach((list) => normalizeEffects(list, meta));
   const item = new Map(items.map((i) => [i.id, i]));
   const monster = new Map(monsters.map((m) => [m.id, m]));
   const set = new Map(sets.map((s) => [s.id, s]));
