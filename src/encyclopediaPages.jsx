@@ -402,7 +402,7 @@ export function SetPage({ id }) {
         {s.b.map((list, n) =>
           list.length ? (
             <div key={n} className="bonus">
-              <div className="bonus-head">{n} items</div>
+              <div className="bonus-head">{n + 1} items</div>
               <Effects enc={e} list={list} />
             </div>
           ) : null,

@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { search } from './data.js';
-import { navigate, useRoute } from './store.js';
+import { navigate, useLang, useRoute } from './store.js';
 import { Link, useT } from './components/common.jsx';
-import { itemIcon, useEncyclopedia } from './encyclopedia.js';
+import { formatEffect, itemIcon, useEncyclopedia } from './encyclopedia.js';
 
 // ---------- slots ----------
 // [key, label, allowed item super types]
@@ -247,8 +247,10 @@ function buildStats(enc, build, roll) {
   for (const [setId, ids] of setItems) {
     const s = enc.set.get(setId);
     if (!s) continue;
-    (s.b[ids.size] ?? []).forEach(addEffect);
-    sets.push({ id: setId, count: ids.size, total: s.items.length });
+    // s.b[i] is the bonus for i + 1 items worn
+    const bonus = s.b[ids.size - 1] ?? [];
+    bonus.forEach(addEffect);
+    sets.push({ id: setId, count: ids.size, total: s.items.length, bonus, next: s.b[ids.size] ?? null });
   }
   // Health: 55 at level 1, +5 per level, + Vitality.
   totals.set(HP_ID, 50 + 5 * level + (totals.get(11) ?? 0));
@@ -852,18 +854,45 @@ function StatsTable({ enc, a, b }) {
   );
 }
 
-function SetSummary({ enc, stats, label }) {
+/** Active set bonuses of a build: what they give now (counted in the stats) and with one more item. */
+function SetBonuses({ enc, stats, label }) {
   const t = useT();
+  const lang = useLang();
   if (!stats.sets.length) return null;
+  const fmt = (list) => list.map((e) => formatEffect(enc.meta, lang, e)).filter(Boolean);
   return (
-    <div className="set-summary">
-      <strong>{label}:</strong>{' '}
-      {stats.sets.map((s, i) => (
-        <span key={s.id}>
-          {i > 0 && ' · '}
-          <Link to={`/set/${s.id}`}>{t(enc.set.get(s.id)?.n)}</Link> {s.count}/{s.total}
-        </span>
-      ))}
+    <div className="set-bonuses">
+      <div className="set-bonuses-title">{label}</div>
+      {stats.sets.map((s) => {
+        const now = fmt(s.bonus);
+        const next = s.next ? fmt(s.next) : [];
+        return (
+          <div key={s.id} className="set-bonus">
+            <div className="set-bonus-head">
+              <Link to={`/set/${s.id}`}>{t(enc.set.get(s.id)?.n)}</Link>
+              <span className={s.count === s.total ? 'ok' : 'muted'}>
+                {s.count}/{s.total} items
+              </span>
+            </div>
+            {now.length ? (
+              <ul className="set-bonus-list">
+                {now.map((x, i) => (
+                  <li key={i} className={/^-/.test(x) ? 'neg' : ''}>
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="muted small">No bonus with {s.count} item{s.count > 1 ? 's' : ''}.</div>
+            )}
+            {next.length > 0 && (
+              <div className="muted small set-next">
+                With {s.count + 1} items: {next.join(', ')}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -997,8 +1026,12 @@ export function BuilderPage() {
         Required level: A {sa.level || '—'}
         {sb ? ` · B ${sb.level || '—'}` : ''}
       </div>
-      <SetSummary enc={e} stats={sa} label="Sets A" />
-      {sb && <SetSummary enc={e} stats={sb} label="Sets B" />}
+      {(sa.sets.length > 0 || sb?.sets.length > 0) && (
+        <div className={`set-bonus-grid ${sb ? 'two' : ''}`}>
+          <SetBonuses enc={e} stats={sa} label="Set bonuses A (included in stats)" />
+          {sb && <SetBonuses enc={e} stats={sb} label="Set bonuses B (included in stats)" />}
+        </div>
+      )}
       {sa.totals.size || sb?.totals.size ? (
         <StatsTable enc={e} a={sa} b={sb} />
       ) : (
