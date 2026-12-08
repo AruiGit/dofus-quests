@@ -43,6 +43,8 @@ It is hosted on GitHub Pages and has no backend. Progress is stored in your brow
   - swap items in either build, or copy a slot from the other build
   - changed slots are highlighted, and a stats table shows A, B and the difference
   - stats include set bonuses, with a max-roll or min-roll option
+  - each build has a characteristic sheet with the in-game icons (A left of its equipment, B
+    right of it) showing the difference to the other build; a full comparison table is below
   - each build is shown as an in-game style equipment view; hovering an equipped item shows its
     stats as used in the build (rolls, edits and extra effects)
   - the item picker for a slot can also filter and sort by characteristics and previews the

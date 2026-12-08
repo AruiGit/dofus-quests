@@ -30,14 +30,16 @@ jobs:
       - name: Commit if quest data changed
         run: |
           # meta files always change (timestamps); only commit when real data changed.
-          if git diff --quiet -- public/data ':(exclude)public/data/meta.json' ':(exclude)public/data/enc/meta.json'; then
+          # (git status also sees newly downloaded characteristic icons in public/img)
+          changes=$(git status --porcelain -- public/data public/img | grep -vE ' public/data/(enc/)?meta\.json$' || true)
+          if [ -z "$changes" ]; then
             echo "No data changes."
             git checkout -- public/data
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data
+          git add public/data public/img
           git commit -m "chore(data): weekly DofusDB refresh"
           # main may have moved while the fetch ran (~15 min)
           git pull --rebase origin main

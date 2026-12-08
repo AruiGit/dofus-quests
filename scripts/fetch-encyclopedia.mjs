@@ -6,16 +6,20 @@
 //
 // Usage: node scripts/fetch-encyclopedia.mjs     (~700 requests, ~9 minutes)
 
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { API, DELAY_MS, fetchAll, getUrl, select, stats, tr, uniq, writeJson } from './lib.mjs';
 
 const round = (x) => Math.round(x * 100) / 100;
 
-/** Effect text template plus, for stat effects, the characteristic it changes and its sign. */
+/** Effect text template plus, for stat effects (category 0 stats, 1 resistances), the characteristic it changes and its sign. */
 export const effectMeta = (e) => [
   e.id,
   {
     ...tr(e.description),
-    ...(e.characteristic > 0 && e.category === 0 && /^[+-]$/.test(e.characteristicOperator)
+    ...(e.characteristic > 0 && (e.category === 0 || e.category === 1) && /^[+-]$/.test(e.characteristicOperator)
       ? { c: e.characteristic, sign: e.characteristicOperator === '-' ? -1 : 1 }
       : {}),
   },
@@ -26,8 +30,31 @@ export const characteristicMeta = (list) =>
   Object.fromEntries(
     list
       .filter((c) => c.visible && c.id > 0 && c.name?.en)
-      .map((c) => [c.id, { ...tr(c.name), cat: c.categoryId, o: c.order, k: c.keyword }]),
+      .map((c) => [c.id, { ...tr(c.name), cat: c.categoryId, o: c.order, k: c.keyword, ...(c.asset ? { a: c.asset } : {}) }]),
   );
+
+const ICON_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'img', 'characteristics');
+/** Downloads the in-game characteristic icons (public/img/characteristics/<asset>.png) that are missing. */
+export async function downloadCharacteristicIcons(meta) {
+  await mkdir(ICON_DIR, { recursive: true });
+  let added = 0;
+  for (const c of Object.values(meta)) {
+    if (!c.a) continue;
+    // Resistance icons aren't published: use the element's icon (tx_strengthRes -> tx_strength).
+    if (c.a.endsWith('Res')) c.a = c.a.slice(0, -3);
+    const file = join(ICON_DIR, `${c.a}.png`);
+    if (existsSync(file)) continue;
+    await new Promise((r) => setTimeout(r, DELAY_MS));
+    const res = await fetch(`https://dofusdb.fr/icons/characteristics/${c.a}.png`);
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) {
+      delete c.a; // no icon for this one
+      continue;
+    }
+    await writeFile(file, Buffer.from(await res.arrayBuffer()));
+    added++;
+  }
+  console.log(`  characteristic icons: ${added} downloaded`);
+}
 
 async function fetchAlmanax() {
   const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -68,7 +95,7 @@ async function main() {
   );
   const characteristics = await fetchAll(
     'characteristics',
-    select('id', 'keyword', 'name', 'categoryId', 'order', 'visible'),
+    select('id', 'keyword', 'name', 'categoryId', 'order', 'visible', 'asset'),
     'characteristics',
   );
   const races = await fetchAll('monster-races', select('id', 'name'), 'monster races');
@@ -153,11 +180,13 @@ async function main() {
       b: (s.effects ?? []).map(effList),
     }));
 
+  const charMeta = characteristicMeta(characteristics);
+  await downloadCharacteristicIcons(charMeta);
   const meta = {
     types: Object.fromEntries(types.map((t) => [t.id, { ...tr(t.name), st: t.superTypeId }])),
     superTypes: Object.fromEntries(superTypes.map((t) => [t.id, tr(t.name)])),
     effects: Object.fromEntries(effects.filter((e) => effectIds.has(e.id)).map(effectMeta)),
-    characteristics: characteristicMeta(characteristics),
+    characteristics: charMeta,
     races: Object.fromEntries(races.map((r) => [r.id, tr(r.name)])),
     jobs: Object.fromEntries(jobs.map((j) => [j.id, tr(j.name)])),
     fetchedAt: new Date().toISOString(),

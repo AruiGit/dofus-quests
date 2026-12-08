@@ -1,9 +1,16 @@
 // Filtering and sorting items by their characteristics (max rolls).
-import { useT } from './components/common.jsx';
+import { useT } from "./components/common.jsx";
 
-const CAT_LABELS = { 2: 'Main', 4: 'Damage', 3: 'Secondary', 5: 'Resistances', 1: 'Other' };
+const CAT_LABELS = {
+  2: "Main",
+  4: "Damage",
+  3: "Secondary",
+  5: "Resistances",
+  1: "Other",
+};
 
-export const statOf = (enc, itemId, c) => enc.itemStats.get(itemId)?.get(c) ?? 0;
+export const statOf = (enc, itemId, c) =>
+  enc.itemStats.get(itemId)?.get(c) ?? 0;
 
 /**
  * filters: [{ c, min }] – the item must have at least `min` of characteristic c (or any if empty).
@@ -16,20 +23,23 @@ export function applyStatFilters(enc, list, filters, sort) {
     ? list.filter((i) =>
         active.every((f) => {
           const v = statOf(enc, i.id, Number(f.c));
-          return f.min === '' || f.min == null ? v > 0 : v >= Number(f.min);
+          return f.min === "" || f.min == null ? v > 0 : v >= Number(f.min);
         }),
       )
     : list;
   if (sort) {
     out = [...out];
-    if (sort === 'lvl-asc') out.sort((a, b) => a.lvl - b.lvl || a.id - b.id);
-    else if (sort === 'name') out.sort((a, b) => a.n.en.localeCompare(b.n.en));
-    else if (sort.startsWith('stat:')) {
-      const [, cs, dir] = sort.split(':');
+    if (sort === "lvl-asc") out.sort((a, b) => a.lvl - b.lvl || a.id - b.id);
+    else if (sort === "name") out.sort((a, b) => a.n.en.localeCompare(b.n.en));
+    else if (sort.startsWith("stat:")) {
+      const [, cs, dir] = sort.split(":");
       const c = Number(cs);
-      const k = dir === 'asc' ? 1 : -1;
+      const k = dir === "asc" ? 1 : -1;
       out = out.filter((i) => statOf(enc, i.id, c) !== 0);
-      out.sort((a, b) => k * (statOf(enc, a.id, c) - statOf(enc, b.id, c)) || b.lvl - a.lvl);
+      out.sort(
+        (a, b) =>
+          k * (statOf(enc, a.id, c) - statOf(enc, b.id, c)) || b.lvl - a.lvl,
+      );
     } else out.sort((a, b) => b.lvl - a.lvl || a.id - b.id);
   }
   return out;
@@ -41,7 +51,11 @@ function StatSelect({ enc, value, onChange, placeholder }) {
   const groups = {};
   for (const c of enc.statList) (groups[chars[c].cat ?? 1] ??= []).push(c);
   return (
-    <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} aria-label="Characteristic">
+    <select
+      value={value ?? ""}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label="Characteristic"
+    >
       <option value="">{placeholder}</option>
       {[2, 4, 3, 5, 1]
         .filter((cat) => groups[cat])
@@ -59,37 +73,66 @@ function StatSelect({ enc, value, onChange, placeholder }) {
 }
 
 /** Rows of "stat ≥ min" filters plus a sort selector. */
-export function StatFilters({ enc, filters, onFilters, sort, onSort, compact }) {
+export function StatFilters({
+  enc,
+  filters,
+  onFilters,
+  sort,
+  onSort,
+  compact,
+}) {
   const t = useT();
   const chars = enc.meta.characteristics ?? {};
-  const update = (k, patch) => onFilters(filters.map((f, j) => (j === k ? { ...f, ...patch } : f)));
+  const update = (k, patch) =>
+    onFilters(filters.map((f, j) => (j === k ? { ...f, ...patch } : f)));
   return (
-    <div className={`stat-filters ${compact ? 'compact' : ''}`}>
+    <div className={`stat-filters ${compact ? "compact" : ""}`}>
       {filters.map((f, k) => (
         <div key={k} className="stat-filter-row">
-          <StatSelect enc={enc} value={f.c} onChange={(c) => update(k, { c })} placeholder="Characteristic…" />
+          <StatSelect
+            enc={enc}
+            value={f.c}
+            onChange={(c) => update(k, { c })}
+            placeholder="Characteristic…"
+          />
           <span className="muted">≥</span>
           <input
             inputMode="numeric"
             placeholder="any"
-            value={f.min ?? ''}
-            onChange={(e) => update(k, { min: e.target.value.replace(/[^\d-]/g, '') })}
+            value={f.min ?? ""}
+            onChange={(e) =>
+              update(k, { min: e.target.value.replace(/[^\d-]/g, "") })
+            }
             aria-label="Minimum value"
           />
-          <button className="small danger" onClick={() => onFilters(filters.filter((_, j) => j !== k))} aria-label="Remove filter">
+          <button
+            className="small danger"
+            onClick={() => onFilters(filters.filter((_, j) => j !== k))}
+            aria-label="Remove filter"
+          >
             ✕
           </button>
         </div>
       ))}
       <div className="stat-filter-row">
-        <button className="small" onClick={() => onFilters([...filters, { c: '', min: '' }])}>
+        <button
+          className="small"
+          onClick={() => onFilters([...filters, { c: "", min: "" }])}
+        >
           + Filter by stat
         </button>
         <label className="inline small">
           Sort
           <select
-            value={sort.replace(/:asc$/, '')}
-            onChange={(e) => onSort(e.target.value + (sort.endsWith(':asc') && e.target.value.startsWith('stat:') ? ':asc' : ''))}
+            value={sort.replace(/:asc$/, "")}
+            onChange={(e) =>
+              onSort(
+                e.target.value +
+                  (sort.endsWith(":asc") && e.target.value.startsWith("stat:")
+                    ? ":asc"
+                    : ""),
+              )
+            }
             aria-label="Sort"
           >
             <option value="">Default</option>
@@ -104,13 +147,17 @@ export function StatFilters({ enc, filters, onFilters, sort, onSort, compact }) 
               ))}
             </optgroup>
           </select>
-          {sort.startsWith('stat:') && (
+          {sort.startsWith("stat:") && (
             <button
               className="small"
-              onClick={() => onSort(sort.endsWith(':asc') ? sort.slice(0, -4) : sort + ':asc')}
+              onClick={() =>
+                onSort(
+                  sort.endsWith(":asc") ? sort.slice(0, -4) : sort + ":asc",
+                )
+              }
               title="Reverse the order"
             >
-              {sort.endsWith(':asc') ? '↑ Lowest first' : '↓ Highest first'}
+              {sort.endsWith(":asc") ? "↑ Lowest first" : "↓ Highest first"}
             </button>
           )}
         </label>
@@ -123,21 +170,61 @@ export function StatFilters({ enc, filters, onFilters, sort, onSort, compact }) 
 export function StatBadges({ enc, itemId, filters, sort }) {
   const t = useT();
   const chars = enc.meta.characteristics ?? {};
-  const cs = [...new Set([...filters.map((f) => Number(f.c)), sort?.startsWith('stat:') ? Number(sort.split(':')[1]) : null])].filter(
-    Boolean,
-  );
+  const cs = [
+    ...new Set([
+      ...filters.map((f) => Number(f.c)),
+      sort?.startsWith("stat:") ? Number(sort.split(":")[1]) : null,
+    ]),
+  ].filter(Boolean);
   if (!cs.length) return null;
   return (
     <span className="stat-badges">
       {cs.map((c) => {
         const v = statOf(enc, itemId, c);
         return (
-          <span key={c} className={`stat-badge ${v < 0 ? 'neg' : v === 0 ? 'zero' : ''}`}>
-            {v > 0 ? '+' : ''}
+          <span
+            key={c}
+            className={`stat-badge ${v < 0 ? "neg" : v === 0 ? "zero" : ""}`}
+          >
+            <CharIcon enc={enc} c={c} size={13} />
+            {v > 0 ? "+" : ""}
             {v} {t(chars[c])}
           </span>
         );
       })}
     </span>
+  );
+}
+
+/** The in-game icon of a characteristic (HP uses a heart), or nothing if there is none. */
+export function CharIcon({ enc, c, size = 18 }) {
+  if (c === 0)
+    return (
+      <span
+        className="char-icon hp"
+        style={{ width: size, height: size }}
+        aria-hidden
+      >
+        ❤
+      </span>
+    );
+  const a = enc.meta.characteristics?.[c]?.a;
+  if (!a)
+    return (
+      <span
+        className="char-icon"
+        style={{ width: size, height: size }}
+        aria-hidden
+      />
+    );
+  return (
+    <img
+      className="char-icon"
+      src={`${import.meta.env.BASE_URL}img/characteristics/${a}.png`}
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+    />
   );
 }
