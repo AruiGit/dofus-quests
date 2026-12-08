@@ -84,7 +84,7 @@ let state = (() => {
     /* ignore */
   }
   const b = newBuild("Build 1");
-  return { builds: [b], a: b.id, b: null, roll: "max" };
+  return { builds: [b], a: b.id, b: null };
 })();
 const listeners = new Set();
 function set(next) {
@@ -154,9 +154,6 @@ export const builderActions = {
     const a = builds.some((b) => b.id === state.a) ? state.a : builds[0].id;
     const b = builds.some((x) => x.id === state.b) ? state.b : null;
     set({ ...state, builds, a, b });
-  },
-  setRoll(roll) {
-    set({ ...state, roll });
   },
   exportJson() {
     return JSON.stringify(
@@ -235,6 +232,8 @@ function sanitizeBuild(o) {
 }
 
 // ---------- stats ----------
+// Items are counted with their max rolls; values can be edited per item.
+const ROLL = "max";
 export function rollValue(from, to, roll) {
   const hasRange = to != null && to !== 0 && to !== from;
   if (!hasRange) return from;
@@ -310,6 +309,20 @@ function buildStats(enc, build, roll) {
   }
   // Health: 55 at level 1, +5 per level, + Vitality.
   totals.set(HP_ID, 50 + 5 * level + (totals.get(11) ?? 0));
+  // Values the game derives from the characteristics (totals, items included).
+  const tot = (id) => totals.get(id) ?? 0;
+  const tenth = (v) => Math.floor(v / 10);
+  const derived = [
+    [44, tot(10) + tot(15) + tot(13) + tot(14)], // Initiative: Strength + Intelligence + Chance + Agility
+    [48, 100 + tenth(tot(13))], // Prospecting: 100 + Chance / 10
+    [78, tenth(tot(14))], // Dodge: Agility / 10
+    [79, tenth(tot(14))], // Lock: Agility / 10
+    [27, tenth(tot(12))], // AP Parry: Wisdom / 10
+    [28, tenth(tot(12))], // MP Parry: Wisdom / 10
+    [82, tenth(tot(12))], // AP Reduction: Wisdom / 10
+    [83, tenth(tot(12))], // MP Reduction: Wisdom / 10
+  ];
+  for (const [id, v] of derived) if (v) addValue(id, v);
   return { totals, sets, level: gearLevel, charLevel: level };
 }
 
@@ -599,7 +612,7 @@ function SlotPanel({
   onClose,
 }) {
   const t = useT();
-  const { roll } = useBuilds();
+  const roll = ROLL;
   const [editing, setEditing] = useState(false);
   const label = SLOTS.find(([k]) => k === slot)[1];
   const id = build.slots[slot];
@@ -818,7 +831,7 @@ function ItemStatEditor({ enc, build, slot, roll }) {
       </div>
       {isModded(mod) && (
         <button className="ghost small" onClick={() => save(null)}>
-          Reset to {roll === "min" ? "min" : "max"} rolls
+          Reset to max rolls
         </button>
       )}
     </div>
@@ -1017,7 +1030,7 @@ function CharacterPanel({ enc, build, stats }) {
 function BuildColumn({ enc, side, build, other, label, stats, otherStats }) {
   const t = useT();
   const st = useBuilds();
-  const { roll } = st;
+  const roll = ROLL;
   const [selected, setSelected] = useState(null);
   const [picking, setPicking] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -1095,6 +1108,7 @@ function BuildColumn({ enc, side, build, other, label, stats, otherStats }) {
         <>
           <div className="build-body">
             <StatSheet enc={enc} stats={stats} other={otherStats} />
+            <div className="build-main">
             <div className="doll">
               {SLOTS.map(([key, slotLabel]) => {
                 const id = build.slots[key];
@@ -1155,21 +1169,21 @@ function BuildColumn({ enc, side, build, other, label, stats, otherStats }) {
                 </div>
               </div>
             </div>
+            {selected && (
+              <SlotPanel
+                enc={enc}
+                side={side}
+                build={build}
+                other={other}
+                slot={selected}
+                picking={picking}
+                setPicking={setPicking}
+                onClose={() => (setSelected(null), setPicking(false))}
+              />
+            )}
+            <CharacterPanel enc={enc} build={build} stats={stats} />
+            </div>
           </div>
-
-          {selected && (
-            <SlotPanel
-              enc={enc}
-              side={side}
-              build={build}
-              other={other}
-              slot={selected}
-              picking={picking}
-              setPicking={setPicking}
-              onClose={() => (setSelected(null), setPicking(false))}
-            />
-          )}
-          <CharacterPanel enc={enc} build={build} stats={stats} />
         </>
       ) : (
         <p className="muted">
@@ -1404,8 +1418,8 @@ export function BuilderPage() {
   const e = enc.data;
   const a = st.builds.find((x) => x.id === st.a) ?? st.builds[0];
   const b = st.builds.find((x) => x.id === st.b) ?? null;
-  const sa = buildStats(e, a, st.roll);
-  const sb = b ? buildStats(e, b, st.roll) : null;
+  const sa = buildStats(e, a, ROLL);
+  const sb = b ? buildStats(e, b, ROLL) : null;
   const shared = route.params.get("import")
     ? decodeShare(route.params.get("import"))
     : null;
@@ -1449,20 +1463,6 @@ export function BuilderPage() {
       )}
 
       <div className="toolbar">
-        <div className="segmented">
-          <button
-            className={st.roll === "max" ? "on" : ""}
-            onClick={() => builderActions.setRoll("max")}
-          >
-            Max rolls
-          </button>
-          <button
-            className={st.roll === "min" ? "on" : ""}
-            onClick={() => builderActions.setRoll("min")}
-          >
-            Min rolls
-          </button>
-        </div>
         {!b && (
           <button
             className="small"

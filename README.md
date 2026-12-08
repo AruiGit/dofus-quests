@@ -53,6 +53,9 @@ It is hosted on GitHub Pages and has no backend. Progress is stored in your brow
   - character level, characteristic points with the in-game costs and scrolls. Costs are
     Vitality 1:1 and Wisdom 3:1; Strength, Intelligence, Chance and Agility cost 1, 2, 3, then 4
     points per point every 100. You get 5 points per level and HP is 50 + 5 × level + Vitality.
+    Derived values follow the game: Initiative adds Strength + Intelligence + Chance + Agility,
+    Prospecting 100 + Chance / 10, Dodge and Lock Agility / 10, AP/MP Parry and Reduction
+    Wisdom / 10. Items count with their max rolls; edit an item to use other values.
   - builds are saved in the browser automatically, can be exported to or imported from a JSON
     file, and can be shared with a link that includes the character and item edits
 - **Craft calculator:** add items and get the total ingredients, optionally breaking
