@@ -4,7 +4,7 @@ import { pick } from './store.js';
 
 const base = () => `${import.meta.env.BASE_URL}data/`;
 const getJson = async (path) => {
-  const res = await fetch(base() + path);
+  const res = await fetch(`${base()}${path}?v=${__DATA_VERSION__}`);
   if (!res.ok) throw new Error(`Cannot load ${path} (${res.status})`);
   return res.json();
 };

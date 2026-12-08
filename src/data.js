@@ -7,7 +7,7 @@ export async function loadData() {
   const base = `${import.meta.env.BASE_URL}data/`;
   const entries = await Promise.all(
     FILES.map(async (f) => {
-      const res = await fetch(`${base}${f}.json`);
+      const res = await fetch(`${base}${f}.json?v=${__DATA_VERSION__}`);
       if (!res.ok) throw new Error(`Cannot load ${f}.json (${res.status})`);
       return [f, await res.json()];
     }),
