@@ -12,6 +12,16 @@ import {
   QuestPage,
   QuestsPage,
 } from './pages.jsx';
+import {
+  AlmanaxPage,
+  CraftPage,
+  ItemPage,
+  ItemsPage,
+  MonsterPage,
+  MonstersPage,
+  SetPage,
+  SetsPage,
+} from './encyclopediaPages.jsx';
 
 function Page({ route }) {
   const [section, id] = route.parts;
@@ -29,6 +39,22 @@ function Page({ route }) {
       return <QuestsPage />;
     case 'achievements':
       return <AchievementsPage />;
+    case 'items':
+      return <ItemsPage />;
+    case 'item':
+      return <ItemPage key={num} id={num} />;
+    case 'sets':
+      return <SetsPage />;
+    case 'set':
+      return <SetPage key={num} id={num} />;
+    case 'monsters':
+      return <MonstersPage />;
+    case 'monster':
+      return <MonsterPage key={num} id={num} />;
+    case 'craft':
+      return <CraftPage />;
+    case 'almanax':
+      return <AlmanaxPage />;
     case 'characters':
       return <CharactersPage />;
     default:
@@ -44,6 +70,9 @@ function Header({ route }) {
     ['/', 'Dungeons', ['dungeon', undefined]],
     ['/quests', 'Quests', ['quests', 'quest']],
     ['/achievements', 'Achievements', ['achievements', 'achievement']],
+    ['/items', 'Encyclopedia', ['items', 'item', 'sets', 'set', 'monsters', 'monster']],
+    ['/craft', 'Craft', ['craft']],
+    ['/almanax', 'Almanax', ['almanax']],
   ];
   return (
     <header className="topbar">

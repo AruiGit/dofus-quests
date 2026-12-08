@@ -4,6 +4,8 @@ import { actions, navigate, useProgress, useProgressState, useRoute } from './st
 import { Link, ProgressBar, SearchBox, goDungeon, useStartText, useT } from './components/common.jsx';
 import { ChainView, QuestCard } from './components/Chain.jsx';
 import { AchievementList, AchievementRow, achievementsForChain } from './components/Achievements.jsx';
+import { itemIcon, monsterImg } from './encyclopedia.js';
+import { AlmanaxToday } from './encyclopediaPages.jsx';
 
 function useDungeonSearchProps() {
   const data = useData();
@@ -74,6 +76,7 @@ export function Home() {
         <SearchBox {...searchProps} placeholder="Dungeon or boss name…" autoFocus />
         <AlignmentNote />
       </section>
+      <AlmanaxToday />
 
       <div className="toolbar">
         <h2>All dungeons</h2>
@@ -142,15 +145,63 @@ export function DungeonPage({ id }) {
         <h1>{t(d.n)}</h1>
         <div className="facts">
           {d.sub != null && data.subareas[d.sub] && <span>📍 {t(data.subareas[d.sub])}</span>}
-          <span>Min. level {d.minLvl}</span>
-          {d.bosses.map((b) => (
-            <span key={b.id}>
-              👑 {t(b.n)}
-              {b.lvl ? ` (lvl ${b.lvl})` : ''}
+          {d.entrance && (
+            <span>
+              🚪 Entrance [{d.entrance.x},{d.entrance.y}]
+              {d.entrance.sub != null && data.subareas[d.entrance.sub] && d.entrance.sub !== d.sub
+                ? ` · ${t(data.subareas[d.entrance.sub])}`
+                : ''}
             </span>
-          ))}
+          )}
+          <span>Min. level {d.minLvl}</span>
+          {d.rooms ? <span>{d.rooms} rooms</span> : null}
         </div>
       </header>
+
+      <section className="dungeon-details">
+        <div className="detail-block">
+          <h3>Boss{d.bosses.length > 1 ? 'es' : ''}</h3>
+          {d.bosses.map((b) => (
+            <Link key={b.id} to={`/monster/${b.id}`} className="item-link">
+              {b.gfx != null && <img src={monsterImg(b.gfx)} alt="" width="40" height="40" loading="lazy" />}
+              <span>
+                {t(b.n)} {b.lvl ? <span className="muted">· lvl {b.lvl}</span> : null}
+              </span>
+            </Link>
+          ))}
+        </div>
+        {d.keys?.length > 0 && (
+          <div className="detail-block">
+            <h3>Key</h3>
+            {d.keys.map((k) => (
+              <Link key={k.id} to={`/item/${k.id}`} className="item-link">
+                {k.icon != null && <img src={itemIcon(k.icon)} alt="" width="40" height="40" loading="lazy" />}
+                <span>
+                  {k.qty > 1 ? `${k.qty}× ` : ''}
+                  {t(k.n)}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+        {d.monsters?.length > 0 && (
+          <div className="detail-block wide">
+            <h3>Monsters</h3>
+            <div className="monster-chips">
+              {d.monsters.map((m) => (
+                <Link key={m.id} to={`/monster/${m.id}`} className="item-link small">
+                  {m.gfx != null && <img src={monsterImg(m.gfx)} alt="" width="28" height="28" loading="lazy" />}
+                  <span>
+                    {t(m.n)}
+                    {m.lv ? <span className="muted"> · {m.lv[0] === m.lv[1] ? m.lv[0] : `${m.lv[0]}–${m.lv[1]}`}</span> : null}
+                    {m.mini ? <span className="badge">Arch</span> : null}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
 
       {targets.length === 0 ? (
         <p className="notice">No quest requires defeating this dungeon.</p>

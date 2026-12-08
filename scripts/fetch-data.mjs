@@ -5,75 +5,7 @@
 // Usage: node scripts/fetch-data.mjs
 // Env:   DELAY_MS (default 700) – pause between requests
 
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const API = 'https://api.dofusdb.fr';
-const PAGE = 50; // DofusDB caps $limit at 50
-const DELAY_MS = Number(process.env.DELAY_MS ?? 700);
-const LANGS = ['en', 'fr'];
-const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'data');
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let requestCount = 0;
-
-async function getJson(path, params = []) {
-  const qs = params.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
-  const url = `${API}/${path}${qs ? `?${qs}` : ''}`;
-  for (let attempt = 1; ; attempt++) {
-    await sleep(DELAY_MS);
-    requestCount++;
-    try {
-      const res = await fetch(url, {
-        headers: { Accept: 'application/json', 'User-Agent': 'dofus-quests-static-site (weekly data refresh)' },
-      });
-      if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status} (not retried): ${url}`);
-      return await res.json();
-    } catch (err) {
-      if (attempt >= 5 || String(err.message).includes('not retried')) throw err;
-      const wait = 2000 * 2 ** (attempt - 1);
-      console.warn(`  ! ${err.message} – retry ${attempt} in ${wait / 1000}s`);
-      await sleep(wait);
-    }
-  }
-}
-
-async function fetchAll(path, extra = [], label = path) {
-  const out = [];
-  let total = Infinity;
-  for (let skip = 0; skip < total; skip += PAGE) {
-    const page = await getJson(path, [...extra, ['$limit', PAGE], ['$skip', skip]]);
-    total = page.total;
-    out.push(...page.data);
-    process.stdout.write(`\r  ${label}: ${out.length}/${total}   `);
-    if (page.data.length === 0) break;
-  }
-  process.stdout.write('\n');
-  return out;
-}
-
-async function fetchByIds(path, ids, extra = [], label = path) {
-  const unique = [...new Set(ids)].filter((x) => x != null);
-  const out = [];
-  for (let i = 0; i < unique.length; i += PAGE) {
-    const chunk = unique.slice(i, i + PAGE);
-    const page = await getJson(path, [...extra, ['$limit', PAGE], ...chunk.map((id) => ['id[$in][]', id])]);
-    out.push(...page.data);
-    process.stdout.write(`\r  ${label}: ${out.length}/${unique.length}   `);
-  }
-  process.stdout.write('\n');
-  return out;
-}
-
-const select = (...fields) => fields.map((f) => ['$select[]', f]);
-const tr = (obj) => {
-  const o = {};
-  for (const l of LANGS) if (obj?.[l]) o[l] = obj[l];
-  return o;
-};
-const uniq = (arr) => [...new Set(arr)];
+import { API, DELAY_MS, fetchAll, fetchByIds, select, stats, tr, uniq, writeJson } from './lib.mjs';
 
 async function main() {
   console.log(`Fetching from ${API} (delay ${DELAY_MS} ms)…`);
@@ -109,13 +41,31 @@ async function main() {
 
   // --- Dungeons + bosses
   const rawDungeons = await fetchAll('dungeons', [], 'dungeons');
-  const bosses = await fetchByIds(
+  const dungeonMonsters = await fetchByIds(
     'monsters',
-    rawDungeons.flatMap((d) => d.bosses ?? []),
-    select('id', 'name', 'grades'),
-    'bosses',
+    rawDungeons.flatMap((d) => [...(d.bosses ?? []), ...(d.monsters ?? [])]),
+    select('id', 'name', 'grades', 'gfxId', 'isBoss', 'isMiniBoss'),
+    'dungeon monsters',
   );
-  const bossById = new Map(bosses.map((m) => [m.id, m]));
+  const bossById = new Map(dungeonMonsters.map((m) => [m.id, m]));
+  const levels = (m) => {
+    const l = (m?.grades ?? []).map((g) => g.level);
+    return l.length ? [Math.min(...l), Math.max(...l)] : undefined;
+  };
+  const keys = await fetchByIds(
+    'items',
+    rawDungeons.flatMap((d) => (d.requiredObjects ?? []).map((o) => o.id)),
+    select('id', 'name', 'iconId'),
+    'dungeon keys',
+  );
+  const keyById = new Map(keys.map((k) => [k.id, k]));
+  const entrances = await fetchByIds(
+    'map-positions',
+    rawDungeons.map((d) => d.entranceMapId),
+    select('id', 'posX', 'posY', 'subAreaId'),
+    'dungeon entrances',
+  );
+  const entranceById = new Map(entrances.map((m) => [m.id, m]));
 
   const questsByDungeon = new Map();
   for (const q of quests) for (const d of q.dng ?? []) {
@@ -131,10 +81,25 @@ async function main() {
     sub: d.subarea,
     bosses: (d.bosses ?? []).map((id) => {
       const m = bossById.get(id);
-      return { id, n: tr(m?.name), lvl: m?.grades?.[0]?.level };
+      return { id, n: tr(m?.name), lvl: m?.grades?.[0]?.level, gfx: m?.gfxId };
     }),
     ach: d.achievements ?? [],
     quests: questsByDungeon.get(d.id) ?? [],
+    monsters: uniq(d.monsters ?? [])
+      .filter((id) => !(d.bosses ?? []).includes(id))
+      .map((id) => {
+        const m = bossById.get(id);
+        return { id, n: tr(m?.name), lv: levels(m), gfx: m?.gfxId, mini: m?.isMiniBoss || undefined };
+      }),
+    keys: (d.requiredObjects ?? []).map((o) => {
+      const k = keyById.get(o.id);
+      return { id: o.id, n: tr(k?.name), icon: k?.iconId, qty: o.quantity };
+    }),
+    entrance: (() => {
+      const m = entranceById.get(d.entranceMapId);
+      return m ? { x: m.posX, y: m.posY, sub: m.subAreaId } : undefined;
+    })(),
+    rooms: d.mapIds?.length,
   }));
 
   // --- Achievements (all of them, with the in-game category tree)
@@ -187,7 +152,6 @@ async function main() {
 
   const lookup = (rows) => Object.fromEntries(rows.map((r) => [r.id, tr(r.name)]));
 
-  await mkdir(OUT_DIR, { recursive: true });
   const files = {
     'quests.json': quests,
     'dungeons.json': dungeons,
@@ -210,11 +174,8 @@ async function main() {
       counts: { quests: quests.length, dungeons: dungeons.length, achievements: achievements.length },
     },
   };
-  for (const [name, data] of Object.entries(files)) {
-    await writeFile(join(OUT_DIR, name), JSON.stringify(data));
-    console.log(`  wrote ${name}`);
-  }
-  console.log(`Done: ${requestCount} requests.`);
+  for (const [name, data] of Object.entries(files)) await writeJson(name, data);
+  console.log(`Done: ${stats.requests} requests.`);
 }
 
 main().catch((err) => {

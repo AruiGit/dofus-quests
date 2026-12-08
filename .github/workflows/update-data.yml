@@ -15,7 +15,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,12 +23,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Fetch data from DofusDB
+      - name: Fetch quest data from DofusDB
         run: node scripts/fetch-data.mjs
+      - name: Fetch encyclopedia and Almanax
+        run: node scripts/fetch-encyclopedia.mjs
       - name: Commit if quest data changed
         run: |
-          # meta.json always changes (timestamp); only commit when real data changed.
-          if git diff --quiet -- public/data ':(exclude)public/data/meta.json'; then
+          # meta files always change (timestamps); only commit when real data changed.
+          if git diff --quiet -- public/data ':(exclude)public/data/meta.json' ':(exclude)public/data/enc/meta.json'; then
             echo "No data changes."
             git checkout -- public/data
             exit 0

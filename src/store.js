@@ -180,3 +180,49 @@ export const useRoute = () =>
     () => route,
   );
 export const navigate = (path) => (location.hash = path);
+
+// ---------- craft list (shared by all characters) ----------
+const CRAFT_KEY = 'dofus-quests:craft:v1';
+let craft = (() => {
+  try {
+    const c = JSON.parse(localStorage.getItem(CRAFT_KEY));
+    if (c && typeof c.items === 'object' && typeof c.have === 'object') return c;
+  } catch {
+    /* ignore */
+  }
+  return { items: {}, have: {}, expand: false };
+})();
+const craftListeners = new Set();
+function setCraft(next) {
+  craft = next;
+  localStorage.setItem(CRAFT_KEY, JSON.stringify(craft));
+  craftListeners.forEach((l) => l());
+}
+export const useCraft = () =>
+  useSyncExternalStore(
+    (l) => (craftListeners.add(l), () => craftListeners.delete(l)),
+    () => craft,
+    () => craft,
+  );
+export const craftActions = {
+  add(id, qty = 1) {
+    setCraft({ ...craft, items: { ...craft.items, [id]: (craft.items[id] ?? 0) + qty } });
+  },
+  setQty(id, qty) {
+    const items = { ...craft.items };
+    if (qty > 0) items[id] = qty;
+    else delete items[id];
+    setCraft({ ...craft, items });
+  },
+  toggleHave(id) {
+    const have = { ...craft.have };
+    have[id] ? delete have[id] : (have[id] = 1);
+    setCraft({ ...craft, have });
+  },
+  setExpand(expand) {
+    setCraft({ ...craft, expand });
+  },
+  clear() {
+    setCraft({ items: {}, have: {}, expand: craft.expand });
+  },
+};
